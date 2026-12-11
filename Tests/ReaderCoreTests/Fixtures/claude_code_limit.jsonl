@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","session_id":"s2","tools":[]}
+{"type":"result","subtype":"success","is_error":true,"result":"You've hit your usage limit. Resets at 5pm.","api_error_status":429,"session_id":"s2"}

@@ -1,0 +1,9 @@
+data: {"choices":[{"index":0,"delta":{"content":"<thi"}}]}
+
+data: {"choices":[{"index":0,"delta":{"content":"nk>Compare cost"}}]}
+
+data: {"choices":[{"index":0,"delta":{"content":" per kWh.</th"}}]}
+
+data: {"choices":[{"index":0,"delta":{"content":"ink>\n\nLFP is cheaper."}}]}
+
+data: [DONE]
