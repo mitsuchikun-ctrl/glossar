@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024"><defs>
 <clipPath id="body"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
 <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBF7F0"/><stop offset="1" stop-color="#EADFCC"/></linearGradient>
-<linearGradient id="paperD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2E2720"/><stop offset="1" stop-color="#14110D"/></linearGradient>
+<linearGradient id="paperD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A3028"/><stop offset="1" stop-color="#2A2119"/></linearGradient>
 <radialGradient id="ball" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#FFF4CF"/><stop offset=".22" stop-color="#FFC948"/><stop offset=".62" stop-color="#EE8A0C"/><stop offset=".9" stop-color="#B85506"/><stop offset="1" stop-color="#8E3F04"/></radialGradient>
 <radialGradient id="rim" cx=".5" cy=".5" r=".5"><stop offset=".82" stop-color="#FFD98A" stop-opacity="0"/><stop offset=".97" stop-color="#FFE3A3" stop-opacity=".75"/><stop offset="1" stop-color="#FFE3A3" stop-opacity="0"/></radialGradient>
 <linearGradient id="rimMask" x1="0" y1="0" x2="1" y2="1"><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset=".8" stop-color="#fff" stop-opacity="1"/></linearGradient>
@@ -11,7 +11,8 @@
 <linearGradient id="glow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFB02E" stop-opacity=".0"/><stop offset=".5" stop-color="#FFB02E" stop-opacity=".3"/><stop offset="1" stop-color="#FFB02E" stop-opacity="0"/></linearGradient>
 <filter id="blur30" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="26"/></filter>
 <filter id="blur8"><feGaussianBlur stdDeviation="7"/></filter>
-<path id="tail" d="M690 250 V580 C690 720 612 780 502 780 C426 780 378 758 342 724"/>
+<filter id="soft3" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
+<path id="tail" d="M690 250 V580 C690 720 600 780 486 780 C406 780 356 758 320 724"/>
 
 <g id="glyph">
 <ellipse cx="510" cy="842" rx="210" ry="26" fill="#5A3A14" fill-opacity=".22" filter="url(#blur30)"/>
@@ -33,13 +34,11 @@
 
 <symbol id="dark" viewBox="0 0 1024 1024"><g clip-path="url(#body)">
 <rect x="100" y="100" width="824" height="824" fill="url(#paperD)"/>
-<circle cx="492" cy="420" r="230" fill="#FF9F1A" fill-opacity=".18" filter="url(#blur30)"/>
-<use href="#tail" fill="none" stroke="url(#stemD)" stroke-width="72" stroke-linecap="round"/>
-<rect x="650" y="300" width="80" height="200" fill="url(#glow)" filter="url(#blur8)"/>
+<circle cx="492" cy="420" r="230" fill="#FF9F1A" fill-opacity=".11" filter="url(#blur30)"/>
+<use href="#tail" fill="none" stroke="#F2E9D8" stroke-width="72" stroke-linecap="round"/>
 <circle cx="492" cy="390" r="182" fill="url(#ball)"/>
 <circle cx="492" cy="390" r="182" fill="url(#rim)" mask="url(#rimM)"/>
-<ellipse cx="420" cy="306" rx="74" ry="40" fill="#fff" fill-opacity=".92" transform="rotate(-32 420 306)"/>
-<circle cx="560" cy="300" r="12" fill="#fff" fill-opacity=".7"/>
+<ellipse cx="420" cy="306" rx="74" ry="40" fill="#fff" fill-opacity=".85" filter="url(#soft3)" transform="rotate(-32 420 306)"/>
 </g><rect x="102" y="102" width="820" height="820" rx="183" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="4"/></symbol>
 
 <symbol id="small" viewBox="0 0 1024 1024"><g clip-path="url(#body)">
@@ -50,7 +49,7 @@
 </g><rect x="100" y="100" width="824" height="824" rx="185" fill="none" stroke="#000" stroke-opacity=".1" stroke-width="8"/></symbol>
 <symbol id="smallD" viewBox="0 0 1024 1024"><g clip-path="url(#body)">
 <rect x="100" y="100" width="824" height="824" fill="url(#paperD)"/>
-<path d="M700 250 V580 C700 730 615 795 500 795 C420 795 370 770 330 730" fill="none" stroke="#F3E9D8" stroke-width="104" stroke-linecap="round"/>
+<path d="M700 250 V580 C700 730 605 795 484 795 C404 795 352 770 310 730" fill="none" stroke="#F3E9D8" stroke-width="104" stroke-linecap="round"/>
 <circle cx="482" cy="400" r="196" fill="url(#ball)"/>
 <ellipse cx="410" cy="316" rx="80" ry="44" fill="#fff" fill-opacity=".9" transform="rotate(-32 410 316)"/>
 </g></symbol>

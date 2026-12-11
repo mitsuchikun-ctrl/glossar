@@ -247,7 +247,7 @@ final class BoxSelectionModel {
         let renderer = self.renderer ?? makeRenderer(for: doc, reader: reader)
         self.renderer = renderer
         // Sending must show the answer: open the sidebar if it is hidden.
-        if !reader.sidebarOpen { withAnimation(Motion.panel) { reader.sidebarOpen = true } }
+        if !reader.sidebarOpen { withAnimation(Motion.reduce ? nil : Motion.panel) { reader.sidebarOpen = true } }
         // The bubble closes; the outline stays, faint, until the next question.
         faint = sel
         cancel()

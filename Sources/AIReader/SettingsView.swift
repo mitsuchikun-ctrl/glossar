@@ -40,31 +40,25 @@ struct ModelSettingsView: View {
     @FocusState private var connectionFocused: Bool
     @Environment(\.openURL) private var openURL
 
+    private static let contentHeight: CGFloat = 340
+
     private var isActive: Bool { settings.provider.connectionType == section }
 
-    /// "LM Studio · qwen3.8-9b" — shown on the other tabs so it's always clear what answers.
-    private var nowUsing: String {
-        let model = settings.currentModel
-        let name = settings.provider == .customTool ? (bots.bots.first(where: settings.isUsing)?.name ?? settings.provider.displayName)
-                                                    : settings.provider.displayName
-        return model.isEmpty ? name : "\(name) \u{00B7} \(model)"
+    /// A check mark in the segment of the connection that answers; the picker itself only switches the view.
+    private func segmentLabel(_ name: String, _ type: ConnectionType) -> String {
+        settings.isConfigured && settings.provider.connectionType == type ? "\(name) \u{2713}" : name
     }
 
     var body: some View {
         Form {
             Section {
                 Picker(L10n.tr("Connect with"), selection: $section) {
-                    Text(L10n.tr("API")).tag(ConnectionType.api)
-                    Text(L10n.tr("AI Bot")).tag(ConnectionType.aiBot)
-                    Text(L10n.tr("Local model")).tag(ConnectionType.local)
+                    Text(segmentLabel(L10n.tr("API"), .api)).tag(ConnectionType.api)
+                    Text(segmentLabel(L10n.tr("AI Bot"), .aiBot)).tag(ConnectionType.aiBot)
+                    Text(segmentLabel(L10n.tr("Local model"), .local)).tag(ConnectionType.local)
                 }
                 .pickerStyle(.segmented)
                 .focused($connectionFocused)
-                if !isActive, settings.isConfigured {
-                    Text(L10n.tr("Now using: %@", nowUsing))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
             }
             switch section {
             case .api: apiSection
@@ -73,10 +67,10 @@ struct ModelSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
         .defaultFocus($connectionFocused, true)
-        .frame(width: 480)
-        .fixedSize(horizontal: false, vertical: true)
+        // One stable height for all three sections (the tallest, Local model with a model, status and server row),
+        // content top-aligned, so switching never moves the window. Scrolls only if something grows past it.
+        .frame(width: 480, height: Self.contentHeight, alignment: .top)
         .task(id: settings.provider) { await settings.loadModels() }
         .task(id: section) { if section != .api { await detector.refresh() } }
         .sheet(isPresented: $showAddBot) {
@@ -454,7 +448,15 @@ struct GeneralSettingsView: View {
 
     var body: some View {
         Form {
-            Section { TranslationLanguageRow() }
+            Section {
+                TranslationLanguageRow()
+                Picker(L10n.tr("Answers in"), selection: $settings.answerLanguageChoice) {
+                    Text(L10n.tr("Automatic")).tag(SettingsStore.AnswerLanguageChoice.automatic)
+                    Divider()
+                    Text(AppLanguage.chinese.nativeName).tag(SettingsStore.AnswerLanguageChoice.chinese)
+                    Text(AppLanguage.english.nativeName).tag(SettingsStore.AnswerLanguageChoice.english)
+                }
+            }
             ObsidianVaultRow()
             aboutYou
             Section {
@@ -483,9 +485,6 @@ struct GeneralSettingsView: View {
             TextField(L10n.tr("Interests"), text: $settings.profile.interests, prompt: Text(L10n.tr("e.g. EV supply chain, policy")))
         } header: {
             Text(L10n.tr("About You"))
-        } footer: {
-            Text(L10n.tr("Sent with your questions so answers fit you."))
-                .font(.caption).foregroundStyle(.secondary)
         }
     }
 

@@ -20,21 +20,26 @@ struct AddBotSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(L10n.tr("Add a Bot")).font(.headline)
+        VStack(alignment: .leading, spacing: 14) {
+            Text(L10n.tr("Add a Bot")).font(.title3.weight(.semibold))
             Picker(L10n.tr("Add with"), selection: $mode) {
-                Text(L10n.tr("Agent")).tag(Mode.agent)
-                Text(L10n.tr("Import")).tag(Mode.importJSON)
-                Text(L10n.tr("Custom")).tag(Mode.custom)
+                Text(L10n.tr("With an Agent")).tag(Mode.agent)
+                Text(L10n.tr("Paste Recipe")).tag(Mode.importJSON)
+                Text(L10n.tr("Manual")).tag(Mode.custom)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
 
-            // The Settings window is short; a tall pane (Custom) scrolls so Test and Save stay reachable.
-            ViewThatFits(in: .vertical) {
-                pane
-                ScrollView { pane.padding(.trailing, 12) }.frame(height: 300)
+            // One fixed sheet size for every tab, content from the top, short enough to sit inside the
+            // Settings window: switching tabs never resizes or re-centres it. The longer tabs scroll.
+            Group {
+                if mode != .agent {
+                    ScrollView { pane.padding(.top, 2).padding(.trailing, 12) }
+                } else {
+                    pane
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
             HStack {
                 Spacer()
@@ -42,7 +47,7 @@ struct AddBotSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 440)
+        .frame(width: 460, height: 330, alignment: .topLeading)
         .task {
             await store.reload()
             if knownAtOpen == nil { knownAtOpen = Set(store.bots.filter { $0.source != .builtIn }.map(\.id)) }
@@ -87,39 +92,78 @@ private struct AgentSetupPane: View {
     let enable: (ToolRecipe) -> Void
     @State private var toolName = ""
     @State private var copied = false
+    /// Set by the first copy and kept: from then on Glossar is waiting for the agent's recipe.
+    @State private var waiting = false
+
+    private var trimmedName: String { toolName.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
+        VStack(alignment: .leading, spacing: 14) {
+            AgentStep(number: 1, title: L10n.tr("Name the tool")) {
                 TextField(L10n.tr("Tool name, e.g. Grok"), text: $toolName)
-                Button(copied ? L10n.tr("Copied") : L10n.tr("Copy Prompt")) {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(AgentSetupPrompt.text(toolName: toolName), forType: .string)
-                    copied = true
-                }
-                .keyboardShortcut(.defaultAction)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(copyPrompt)
             }
-            .onChange(of: toolName) { copied = false }
-            Text(L10n.tr("Paste the prompt into your AI agent."))
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Divider()
-            if pending.isEmpty {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(L10n.tr("Waiting for a recipe…")).foregroundStyle(.secondary)
-                    Spacer()
-                    Button(L10n.tr("Show Folder")) { NSWorkspace.shared.open(ToolRecipeStore.shared.folder) }
-                        .actionLink()
+            AgentStep(number: 2, title: L10n.tr("Copy the setup prompt into your AI agent")) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Button(copied ? L10n.tr("Copied") : L10n.tr("Copy Prompt"), action: copyPrompt)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(trimmedName.isEmpty)
+                    Text(L10n.tr("Claude Code, Codex or another agent."))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach(pending) { recipe in RecipeCard(recipe: recipe, tester: tester, enable: enable) }
+            }
+            AgentStep(number: 3, title: L10n.tr("Glossar adds it here when your agent finishes"),
+                      dimmed: !waiting && pending.isEmpty) {
+                if !pending.isEmpty {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            ForEach(pending) { recipe in RecipeCard(recipe: recipe, tester: tester, enable: enable) }
+                        }
+                    }
+                } else if waiting {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(L10n.tr("Waiting for your agent…")).foregroundStyle(.secondary)
+                        Spacer()
+                        Button(L10n.tr("Show Recipe Folder")) { NSWorkspace.shared.open(ToolRecipeStore.shared.folder) }
+                            .actionLink()
                     }
                 }
-                .frame(maxHeight: 320)
+            }
+        }
+        .onChange(of: toolName) { copied = false }
+    }
+
+    private func copyPrompt() {
+        guard !trimmedName.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(AgentSetupPrompt.text(toolName: trimmedName), forType: .string)
+        copied = true
+        waiting = true
+    }
+}
+
+/// One numbered step: a small number, a one-line title, and its control indented under the title.
+private struct AgentStep<Content: View>: View {
+    let number: Int
+    let title: String
+    var dimmed = false
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(verbatim: "\(number)")
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 18, alignment: .center)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(.callout.weight(.medium))
+                    .foregroundStyle(dimmed ? .secondary : .primary)
+                    .accessibilityLabel(L10n.tr("Step %d: %@", number, title))
+                content
             }
         }
     }
@@ -141,7 +185,7 @@ private struct ImportRecipePane: View {
                 .fixedSize(horizontal: false, vertical: true)
             TextEditor(text: $json)
                 .font(.system(.caption, design: .monospaced))
-                .frame(height: 120)
+                .frame(height: 84)
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(.separator))
                 .accessibilityLabel(L10n.tr("Recipe JSON"))
             HStack {
@@ -300,7 +344,7 @@ private struct RecipeCard: View {
             }
         }
         .padding(12)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
     }
 
     @ViewBuilder private var testResult: some View {

@@ -22,6 +22,20 @@ final class ProbePDFView: PDFView, NSViewToolTipOwner {
     private weak var tipHost: NSView?
     private var tipTag: NSView.ToolTipTag?
 
+    /// D6: the sidebar opening or closing (or a window resize) re-fits the page width. The top-left point of the
+    /// visible area is remembered before the change and put back right after, so the line being read stays put.
+    override func setFrameSize(_ newSize: NSSize) {
+        let widthChanges = abs(newSize.width - frame.width) > 0.5
+        let anchor: PDFDestination? = (widthChanges && document != nil && window != nil && frame.width > 0) ? currentDestination : nil
+        super.setFrameSize(newSize)
+        guard let anchor, let page = anchor.page else { return }
+        let point = anchor.point
+        // Next turn of the run loop, once PDFKit has re-fitted the scale for the new width.
+        Task { @MainActor [weak self] in
+            self?.go(to: PDFDestination(page: page, at: point))
+        }
+    }
+
     override func layout() {
         super.layout()
         if let tipHost, let tipTag { tipHost.removeToolTip(tipTag) }

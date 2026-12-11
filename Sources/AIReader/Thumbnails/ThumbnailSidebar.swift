@@ -39,11 +39,8 @@ struct ThumbnailSidebar: View {
             .onAppear { proxy.scrollTo(model.pageIndex, anchor: .center) }
             .onChange(of: model.pageIndex) { _, page in
                 // Follow the document: the smallest scroll that shows the current page.
-                if Motion.reduce {
-                    proxy.scrollTo(page)
-                } else {
-                    withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo(page) }
-                }
+                // Instant: arrow-key page steps must not animate (quiet app, D13).
+                proxy.scrollTo(page)
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(L10n.tr("Thumbnails"))

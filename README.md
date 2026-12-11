@@ -14,10 +14,11 @@ It opens documents the way Preview does: light, fast and out of the way. When yo
 - **Select → quote → ask.** Select text and it appears in the sidebar. Ask a question, or tap Translate or Explain. Follow-up questions keep the context.
 - **Box and ask.** Draw a box around a chart, table or picture and ask about it.
 - **Bilingual reading.** Read the original with a translation under each paragraph, and switch the translation language in one click.
-- **Reading partner roles.** Partner, Teacher, Expert or your own role, plus an optional summary when you open a document.
+- **Reading partner roles.** Partner, Teacher, Expert or your own role, and a one-click summary of the whole document.
 - **Notes.** Save useful answers to a Markdown notes file for each document, with links back to the page.
 - **Share.** Export notes through the Share button: save as Markdown, save to an Obsidian vault, or copy for Feishu, Word or other apps.
 - **More than PDF.** Opens PDF, Word (.docx), EPUB and web pages (Share → Glossar from Safari).
+- **Answers in your language.** Answers follow your Mac's language, or choose 中文 or English in Settings.
 - **Page thumbnails, tabs, search,** and English and Simplified Chinese interfaces.
 
 ## AI models
@@ -38,7 +39,7 @@ Choose one in Settings → Model:
 
 **Requirements:** a Mac with Apple silicon (M1 or later) and macOS 27 or later.
 
-1. Download `Glossar-0.1.dmg` from the [Releases](../../releases) page.
+1. Download the latest `Glossar-<version>.dmg` from the [Releases](../../releases/latest) page.
 2. Open it and drag **Glossar** onto **Applications**.
 3. The first time you open it, macOS warns that it can't verify the developer, because this build is not notarised by Apple. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only need to do this once.
 
@@ -69,4 +70,4 @@ Glossar is free software: you can redistribute it and/or modify it under the ter
 
 ## Status
 
-Version 0.1 is the first public release. Feedback and bug reports are welcome in [Issues](../../issues).
+Latest version: 0.2. Feedback and bug reports are welcome in [Issues](../../issues).

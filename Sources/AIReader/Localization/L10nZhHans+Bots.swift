@@ -3,6 +3,16 @@
 extension L10nZhHans {
     static let bots: [String: String] = [
         "Agent": "智能体",
+        "With an Agent": "用 AI 助手",
+        "Paste Recipe": "粘贴配方",
+        "Manual": "手动设置",
+        "Name the tool": "填写工具名称",
+        "Copy the setup prompt into your AI agent": "把设置提示词拷贝到你的 AI 助手",
+        "Glossar adds it here when your agent finishes": "AI 助手完成后，Glossar 会在这里添加它",
+        "Waiting for your agent…": "正在等待 AI 助手…",
+        "Show Recipe Folder": "显示配方文件夹",
+        "Step %d: %@": "第 %d 步：%@",
+        "Claude Code, Codex or another agent. It holds no documents or keys.": "Claude Code、Codex 或其他 AI 助手。提示词不含文档或密钥。",
         "Paste the prompt into your AI agent.": "把提示词粘贴到你的 AI 智能体中。",
         "Add a Bot": "添加 AI 工具",
         "Add with": "添加方式",

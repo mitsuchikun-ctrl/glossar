@@ -192,7 +192,7 @@ private struct EnlargedPicture: View {
             }
         }
         .padding(20)
-        .frame(minWidth: 620, idealWidth: 720, minHeight: 440, idealHeight: 520)
+        .frame(minWidth: 620, idealWidth: 720, minHeight: 360, idealHeight: 440)
         .onExitCommand { dismiss() }
         .alert(L10n.tr("Couldn't save the picture."), isPresented: $saveFailed) { Button(L10n.tr("Done")) {} }
     }

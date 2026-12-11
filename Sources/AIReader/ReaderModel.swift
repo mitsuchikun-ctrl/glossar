@@ -24,12 +24,13 @@ final class ReaderModel: TopicMember {
     var hasTextLayer = true
     var unlockFailed = false
 
-    var sidebarOpen: Bool = UserDefaults.standard.object(forKey: "sidebarOpen") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(sidebarOpen, forKey: "sidebarOpen") }
-    }
+    /// D18: closed in every new window (not persisted); demo launches keep it open so screenshots show it.
+    var sidebarOpen: Bool = LaunchOptions.isDemo
 
     var searchText = ""
     var showGoTo = false
+    /// File › Open Web Page…: the address sheet on this window.
+    var showsWebPrompt = false
     /// Bumped when the sidebar opens with a waiting quote: the composer takes focus (U5).
     var focusComposerToken = 0
     var goToText = ""

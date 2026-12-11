@@ -20,7 +20,7 @@ struct TranslationLanguageRow: View {
             Divider()
             Text(L10n.tr("Other\u{2026}")).tag(Self.otherTag)
         }
-        .help(L10n.tr("Automatic translates into your Mac\u{2019}s language, or into the other one when the text is already in it."))
+        .help(L10n.tr("Your Mac\u{2019}s language, or the other one"))
         .popover(isPresented: $askingOther, arrowEdge: .bottom) {
             OtherLanguageForm { preferences.defaultChoice = .fixed($0) }
         }

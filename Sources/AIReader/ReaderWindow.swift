@@ -14,6 +14,7 @@ struct ReaderWindow: View {
     /// Large books: chapter i of n while the file is laid out into pages.
     @State private var opened: (Int, Int)?
     @FocusState private var searchFocused: Bool
+    @State private var searchExpanded = false
 
     var body: some View {
         @Bindable var model = model
@@ -42,7 +43,7 @@ struct ReaderWindow: View {
             .toolbar {
                 // T hook (Stage 4, Worker 4): page thumbnails sidebar button.
                 ToolbarItem(placement: .navigation) {
-                    Button { withAnimation(Motion.panel) { model.thumbnailsOpen.toggle() } } label: {
+                    Button { withAnimation(Motion.reduce ? nil : Motion.panel) { model.thumbnailsOpen.toggle() } } label: {
                         Label(L10n.tr("Thumbnails"), systemImage: "sidebar.leading")
                     }
                     .help(L10n.tr("Show or hide page thumbnails (\u{2325}\u{2318}2)"))
@@ -61,19 +62,13 @@ struct ReaderWindow: View {
                     .accessibilityLabel(L10n.tr("View"))
                     .help(L10n.tr("Original or bilingual reading (\u{21E7}\u{2318}B)"))
                     .disabled(model.loadState != .ready)
-                    // Always shown so the toolbar never shifts; greyed out in Original (owner decision 2026-12-10).
-                    TranslationLanguageButton(model: model.bilingual)
-                        .disabled(model.viewMode != .bilingual || model.loadState != .ready)
+                    // Only while Bilingual is on (D17, owner decision 2026-12-11).
+                    if model.viewMode == .bilingual {
+                        TranslationLanguageButton(model: model.bilingual)
+                            .disabled(model.loadState != .ready)
+                    }
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
-                    // B hook: box button.
-                    Toggle(isOn: Binding(get: { model.box.isArmed },
-                                         set: { if $0 { model.beginBoxSelection() } else { model.box.cancel() } })) {
-                        Label(L10n.tr("Box and Ask"), systemImage: "rectangle.dashed")
-                    }
-                    .toggleStyle(.button)
-                        .help(L10n.tr("Draw a box on the page and ask about it (or \u{2325}-drag)"))
-                        .disabled(model.loadState != .ready)
                     // Zoom −/+ as one control, like Preview.
                     ControlGroup {
                         Button { model.zoomOut() } label: { Label(L10n.tr("Zoom Out"), systemImage: "minus.magnifyingglass") }
@@ -92,22 +87,50 @@ struct ReaderWindow: View {
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button { toggleSidebar() } label: { Label(L10n.tr("AI Sidebar"), systemImage: "sidebar.trailing") }
-                        .help(L10n.tr("Show or hide the AI sidebar (\u{21E7}\u{2318}A)"))
+                    // A quote waiting while the sidebar is closed: the button takes the accent colour, the
+                    // quiet answer to a selection that U5 won't force the sidebar open for.
+                    let quoteWaiting = !model.sidebarOpen && model.session.quote != nil
+                    Button { toggleSidebar() } label: {
+                        Label(L10n.tr("AI Sidebar"), systemImage: "sidebar.trailing")
+                            .foregroundStyle(quoteWaiting ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                    }
+                    .help(quoteWaiting ? L10n.tr("A quote is waiting. Show the AI sidebar (\u{21E7}\u{2318}A)")
+                                       : L10n.tr("Show or hide the AI sidebar (\u{21E7}\u{2318}A)"))
+                    .accessibilityValue(quoteWaiting ? L10n.tr("Quote waiting") : "")
+                }
+                // D17: search is a magnifier until used or ⌘F, then a compact field (SwiftUI's minimised
+                // search toolbar behaviour isn't available on macOS).
+                ToolbarItem(placement: .primaryAction) {
+                    if searchExpanded || !model.searchText.isEmpty {
+                        TextField(L10n.tr("Search"), text: $model.searchText, prompt: Text(L10n.tr("Search")))
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 180)
+                            .focused($searchFocused)
+                            .onSubmit { model.runSearch() }
+                            .onExitCommand { model.searchText = ""; searchExpanded = false }
+                            .accessibilityLabel(L10n.tr("Search"))
+                    } else {
+                        Button { openSearch() } label: { Label(L10n.tr("Search"), systemImage: "magnifyingglass") }
+                            .help(L10n.tr("Search (\u{2318}F)"))
+                            .disabled(model.loadState != .ready)
+                    }
                 }
             }
-            .searchable(text: $model.searchText, placement: .toolbar, prompt: L10n.tr("Search"))
-            .searchFocused($searchFocused)
-            // Edit › Find › Find… (⌘F) of this window: into the toolbar search field.
+            // Edit › Find › Find… (⌘F) of this window: open and focus the search field.
             .onReceive(NotificationCenter.default.publisher(for: .glossarFocusSearch)) { note in
-                if (note.object as AnyObject?) === model { searchFocused = true }
+                if (note.object as AnyObject?) === model { openSearch() }
             }
-            .onSubmit(of: .search) { model.runSearch() }
+            .onChange(of: searchFocused) { _, focused in
+                if !focused, model.searchText.isEmpty { searchExpanded = false }
+            }
             .onChange(of: model.searchText) { _, new in if new.isEmpty { model.clearSearch() } }
             .alert(L10n.tr("Go to Page"), isPresented: $model.showGoTo) {
                 TextField(L10n.tr("Page number"), text: $model.goToText)
                 Button(L10n.tr("Go")) { model.goToPage() }
                 Button(L10n.tr("Cancel"), role: .cancel) {}
+            }
+            .sheet(isPresented: $model.showsWebPrompt) {
+                WebAddressSheet(isPresented: $model.showsWebPrompt)
             }
             .focusedSceneValue(model)
             .background(WindowAccessor { model.attach($0); localizeSearchField(in: $0) })
@@ -216,6 +239,12 @@ struct ReaderWindow: View {
         }
     }
 
+    /// Shows the compact search field and puts the cursor in it (toolbar magnifier and ⌘F).
+    private func openSearch() {
+        searchExpanded = true
+        DispatchQueue.main.async { searchFocused = true }
+    }
+
     private func toggleSidebar() {
         // Reduce Motion: the inspector can't cross-fade, so it appears at once (D13).
         withAnimation(Motion.reduce ? nil : Motion.panel) {
@@ -226,11 +255,14 @@ struct ReaderWindow: View {
 
 struct ReaderCommands: Commands {
     @FocusedValue(ReaderModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
 
     var body: some Commands {
         // S6 hooks (Step 0): Open Web Page… (Worker 3) and Share… (Worker 2) in the File menu.
         CommandGroup(after: .newItem) {
-            Button(L10n.tr("Open Web Page\u{2026}")) { WebPageOpener.promptForURL() }
+            Button(L10n.tr("Open Web Page\u{2026}")) {
+                if let model { model.showsWebPrompt = true } else { WebPageOpener.promptForURL() }
+            }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
         }
         CommandGroup(replacing: .importExport) {
@@ -245,12 +277,12 @@ struct ReaderCommands: Commands {
         CommandGroup(after: .sidebar) {
             // T hook (Stage 4, Worker 4).
             Button((model?.thumbnailsOpen ?? false) ? L10n.tr("Hide Thumbnails") : L10n.tr("Show Thumbnails")) {
-                withAnimation(Motion.panel) { model?.thumbnailsOpen.toggle() }
+                model?.thumbnailsOpen.toggle() // menu/keyboard: instant
             }
             .keyboardShortcut("2", modifiers: [.command, .option])
             .disabled(model?.loadState != .ready || (model?.pageCount ?? 0) <= 1)
-            Button((model?.sidebarOpen ?? true) ? L10n.tr("Hide AI Sidebar") : L10n.tr("Show AI Sidebar")) {
-                withAnimation(Motion.reduce ? nil : Motion.panel) { model?.sidebarOpen.toggle() } // same as the toolbar button
+            Button((model?.sidebarOpen ?? false) ? L10n.tr("Hide AI Sidebar") : L10n.tr("Show AI Sidebar")) {
+                model?.sidebarOpen.toggle() // menu/keyboard: instant
             }
             .keyboardShortcut("a", modifiers: [.command, .shift])
             .disabled(model == nil)
@@ -302,9 +334,27 @@ struct ReaderCommands: Commands {
             Button(L10n.tr("Explain Quote")) { model?.session.send(.explain) }
                 .keyboardShortcut("e", modifiers: [.control, .command])
                 .disabled(model?.session.canUseQuote != true)
-            // B hook: box menu item.
+            // B hook: box menu item (the toolbar button is gone, D17).
             Button(L10n.tr("Box and Ask")) { model?.beginBoxSelection() }
+                .keyboardShortcut("b", modifiers: [.control, .command])
                 .disabled(model?.loadState != .ready)
+            // U11: the same entry point as the opening card's Summarize button; the sidebar opens first, at once.
+            Button(L10n.tr("Summarize Document")) {
+                guard let model else { return }
+                // No model chosen yet: the way forward is Settings (Model tab), not a dead menu item.
+                guard SettingsStore.shared.isConfigured else { openSettings(); return }
+                if !model.sidebarOpen { model.sidebarOpen = true }
+                model.session.askDocumentSummary()
+            }
+            .disabled(model?.loadState != .ready || model?.hasTextLayer != true)
+            // Notes stay reachable with the sidebar closed (U18).
+            Button(L10n.tr("Show Notes")) {
+                guard let model else { return }
+                if !model.sidebarOpen { model.sidebarOpen = true }
+                model.showsNotes = true
+            }
+            .keyboardShortcut("n", modifiers: [.control, .command])
+            .disabled(model?.loadState != .ready)
             Divider()
             Button(L10n.tr("Stop")) { model?.session.stop() }
                 .keyboardShortcut(".", modifiers: .command)

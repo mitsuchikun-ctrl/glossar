@@ -281,7 +281,7 @@ final class ChatSession {
     func explainCannotSend() {
         guard !isStreaming else { return }
         if !settings.isConfigured {
-            showNotice(L10n.tr("Choose a model in Settings first"))
+            return // the composer is off and shows its own "Open Settings…" line
         } else if quote != nil {
             showNotice(L10n.tr("Type a question, or use Translate or Explain."))
         }

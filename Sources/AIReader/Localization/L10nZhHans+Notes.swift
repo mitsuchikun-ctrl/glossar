@@ -3,9 +3,8 @@
 extension L10nZhHans {
     static let notes6: [String: String] = [
         "Chat": "对话",
-        "Notes %d": "笔记 %d",
         "Show": "显示",
-        "Switch between the chat and this document\u{2019}s notes": "在对话和本文档的笔记之间切换",
+        "Show the whole note": "显示完整笔记",
         "1 note": "1 条笔记",
         "%d notes": "%d 条笔记",
         "Saved": "已保存",
@@ -16,7 +15,6 @@ extension L10nZhHans {
         "Add to Vocabulary": "加入生词本",
         "Add this word to Vocabulary.md": "将这个词加入 Vocabulary.md",
         "Notes": "笔记",
-        "Back to Chat": "返回对话",
         "Show Notes": "显示笔记",
         "Save answers with \u{1F4CC} to collect them here.": "用 \u{1F4CC} 保存回答，它们会收集在这里。",
         "Delete": "删除",

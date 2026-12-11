@@ -74,7 +74,8 @@ build_app() {
         swift scripts/make_sample_pdf.swift Resources/Sample.pdf >/dev/null
     fi
     cp Resources/Sample.pdf "$APP/Contents/Resources/Sample.pdf"
-    # App icon: the dark amber-marble g. Source SVGs in Resources/Icon; rebuild with scripts/render_icon.swift + iconutil.
+    # App icon: the dark amber-marble g. Source SVGs in Resources/Icon; rebuild with scripts/make_icns.sh.
+    [ -f Resources/AppIcon.icns ] || { echo "error: Resources/AppIcon.icns is missing; run scripts/make_icns.sh" >&2; exit 1; }
     cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
     local identity="${AIR_SIGN_IDENTITY:--}"
     # Share → Glossar extension, signed before the app (inside-out). App extensions must be sandboxed.

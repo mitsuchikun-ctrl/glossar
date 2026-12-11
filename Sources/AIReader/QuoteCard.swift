@@ -2,7 +2,7 @@ import AppKit
 import ReaderCore
 import SwiftUI
 
-/// The sidebar's one card (primary 0.05, radius 8, padding 10) with a 2 pt neutral left bar (D-spec). `lines`: 3 in the input, 2 in history.
+/// A quote (D20): plain indented secondary text with a thin leading rule and no fill. `lines`: 3 in the input, 2 in history.
 struct QuoteCard: View {
     let quote: QuoteRef
     var lines = 3
@@ -66,8 +66,7 @@ struct QuoteCard: View {
                     .help(L10n.tr("Remove quote")).accessibilityLabel(L10n.tr("Remove quote"))
             }
         }
-        .padding(10)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+        .quoteRule()
     }
 
     private var textCard: some View {
@@ -95,17 +94,28 @@ struct QuoteCard: View {
                 .accessibilityLabel(L10n.tr("Remove quote"))
             }
         }
-        .padding(10)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(alignment: .leading) {
-            Rectangle().fill(Color.secondary.opacity(0.45)).frame(width: 2)
-                .clipShape(RoundedRectangle(cornerRadius: 1))
-                .padding(.vertical, 4)
+        .quoteRule()
+    }
+
+    /// The quoted words: `lines` lines, cut at the end. A long quote is a plain Button (keyboard + VoiceOver) that opens it in place.
+    /// A short quote is plain text: a disabled Button would grey it out.
+    @ViewBuilder private var quoteText: some View {
+        if isLong {
+            Button {
+                withAnimation(Motion.reduce ? nil : Motion.quick) { expanded.toggle() }
+            } label: { quoteLabel.contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .pointerStyle(.link)
+            .help(expanded ? L10n.tr("Click to show less") : L10n.tr("Click to show the whole quote"))
+            .accessibilityLabel(quote.text)
+            .accessibilityHint(expanded ? L10n.tr("Show less") : L10n.tr("Show the whole quote"))
+            .accessibilityValue(expanded ? L10n.tr("Expanded") : L10n.tr("Collapsed"))
+        } else {
+            quoteLabel
         }
     }
 
-    /// The quoted words: `lines` lines, cut at the end; a long quote opens in place on click.
-    private var quoteText: some View {
+    private var quoteLabel: some View {
         Text(quote.text)
             .font(.callout)
             .foregroundStyle(.secondary)
@@ -113,13 +123,6 @@ struct QuoteCard: View {
             .truncationMode(.tail)
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
-            .contentShape(Rectangle())
-            .onTapGesture { if isLong { withAnimation(Motion.quick) { expanded.toggle() } } }
-            .pointerStyle(isLong ? .link : nil)
-            .help(isLong ? (expanded ? L10n.tr("Click to show less") : L10n.tr("Click to show the whole quote")) : "")
-            .accessibilityAction(named: expanded ? L10n.tr("Show less") : L10n.tr("Show the whole quote")) {
-                if isLong { expanded.toggle() }
-            }
     }
 
     private var meta: String {
@@ -131,5 +134,16 @@ struct QuoteCard: View {
             : L10n.tr("Page %d \u{00B7} %d words", quote.pageIndex + 1, quote.wordCount)
         if quote.wasCut { s += " \u{00B7} " + L10n.tr("Long selection: first part will be sent.") }
         return s
+    }
+}
+
+private extension View {
+    /// Indent 10 pt behind a 1.5 pt neutral rule on the leading edge; no background.
+    func quoteRule() -> some View {
+        padding(.leading, 10)
+            .padding(.vertical, 2)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(Color.secondary.opacity(0.45)).frame(width: 1.5)
+            }
     }
 }

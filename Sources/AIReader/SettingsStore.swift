@@ -52,8 +52,24 @@ final class SettingsStore {
     private(set) var customToolRecipeID: String? {
         didSet { defaults.set(customToolRecipeID, forKey: "customToolRecipe") }
     }
-    /// The app language follows the Mac (no setting); kept as a read-only shim for call sites.
-    var appLanguage: AppLanguage { AppLanguage.current }
+    /// Which language answers, Explain and summaries are written in. Automatic = the interface language (the Mac's).
+    enum AnswerLanguageChoice: String, CaseIterable, Identifiable {
+        case automatic, chinese, english
+        var id: String { rawValue }
+    }
+    private static let answerLanguageKey = "answerLanguageChoice"
+    /// Automatic (follows the Mac) by default (U3b, owner decision 2026-12-11).
+    var answerLanguageChoice: AnswerLanguageChoice = .automatic {
+        didSet { if !LaunchOptions.isDemo { defaults.set(answerLanguageChoice.rawValue, forKey: Self.answerLanguageKey) } }
+    }
+    /// The language answers are written in (call sites keep this name). The interface itself always follows the Mac.
+    var appLanguage: AppLanguage {
+        switch answerLanguageChoice {
+        case .automatic: AppLanguage.current
+        case .chinese: .chinese
+        case .english: .english
+        }
+    }
     var claudeBudget: Int { didSet { defaults.set(claudeBudget, forKey: "claudeBudget") } }
     var localBudget: Int { didSet { defaults.set(localBudget, forKey: "localBudget") } }
 
@@ -100,6 +116,7 @@ final class SettingsStore {
         keySavedFlags = saved
         // Stage 6 reading partner (not read or written in --demo, which keeps everything in memory).
         if !LaunchOptions.isDemo {
+            answerLanguageChoice = AnswerLanguageChoice(rawValue: d.string(forKey: Self.answerLanguageKey) ?? "") ?? .automatic
             roleID = d.string(forKey: Self.roleKey) ?? PartnerRole.partner.id
             customRoles = Self.decode([PartnerRole].self, d.data(forKey: Self.customRolesKey)) ?? []
             profile = Self.decode(ReaderProfile.self, d.data(forKey: Self.profileKey)) ?? ReaderProfile()

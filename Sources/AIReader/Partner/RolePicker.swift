@@ -37,18 +37,23 @@ struct RolePicker: View {
                 Button(L10n.tr("Delete \u{201C}%@\u{201D}", current.name)) { settings.deleteCustomRole(id: current.id) }
             }
         } label: {
-            Label(Self.displayName(settings.role), systemImage: "person.crop.circle")
-                .labelStyle(.titleAndIcon)
-                .font(.callout)
-                .lineLimit(1)
+            // D19: the default Partner is a quiet icon (two people: someone reading with you, not an account);
+            // any other role shows its name.
+            if settings.role.id == PartnerRole.partner.id {
+                Image(systemName: "person.2")
+            } else {
+                Text(Self.displayName(settings.role))
+                    .font(.callout)
+                    .lineLimit(1)
+            }
         }
         .menuStyle(.button)
         .buttonStyle(.borderless)
         .menuIndicator(.visible)
         .fixedSize()
         .foregroundStyle(.secondary)
-        .help(L10n.tr("Reading partner role"))
-        .accessibilityLabel(L10n.tr("Reading partner role: %@", Self.displayName(settings.role)))
+        .help(L10n.tr("Role: %@", Self.displayName(settings.role)))
+        .accessibilityLabel(L10n.tr("Role: %@", Self.displayName(settings.role)))
         .sheet(item: $editing) { role in
             RoleEditor(role: role) { settings.saveCustomRole($0) }
         }

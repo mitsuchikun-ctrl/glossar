@@ -18,7 +18,7 @@ struct SidebarView: View {
     var body: some View {
         GeometryReader { geo in
             VStack(spacing: 0) {
-                // S6 hook (Step 0): role picker (Worker 4) and Chat/Notes toggle (Worker 1).
+                // D19: one quiet row: role, then the Notes toggle.
                 HStack(spacing: 8) {
                     RolePicker(model: model)
                     Spacer(minLength: 0)
@@ -31,7 +31,7 @@ struct SidebarView: View {
                 } else {
                     transcript
                 }
-                if session.isPreparing { prepStatus }
+                if showsPrepStatus { prepStatus }
                 if !model.showsNotes, model.loadState == .ready, !model.hasTextLayer { scannedNotice }
                 if !model.showsNotes {
                     SessionMemoryView(model: model, maxNotesHeight: min(168, geo.size.height * 0.35))
@@ -40,7 +40,7 @@ struct SidebarView: View {
                 if model.showsNotes || model.topic.memory.notes.isEmpty { Divider() }
                 composer
             }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: session.isPreparing)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: showsPrepStatus)
         }
         .onChange(of: composerFocused) { _, focused in returnKey.isActive = focused }
         // Asking (or quoting) while Notes is open: back to the chat, so the answer is seen.
@@ -107,7 +107,13 @@ struct SidebarView: View {
             .padding(.vertical, 8)
     }
 
-    /// Quiet one-liner while the document is being prepared; it fades away when done.
+    /// Only while the user's ask is actually waiting (no word yet) and the document is still being prepared.
+    private var showsPrepStatus: Bool {
+        guard session.isPreparing, let last = session.messages.last, last.role == .assistant else { return false }
+        return last.state == .waiting
+    }
+
+    /// Quiet one-liner while the user's ask waits on document prep; it fades away when done.
     private var prepStatus: some View {
         Text(L10n.tr("Preparing document\u{2026}"))
             .font(.caption)
@@ -127,26 +133,24 @@ struct SidebarView: View {
     @ViewBuilder
     private var transcript: some View {
         if session.messages.isEmpty {
-            // S6 hook: "About this document" card (Worker 4) above the empty state.
-            VStack(spacing: 0) {
-                OpeningSummaryCard(model: model)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 4)
-                emptyState
-            }
+            emptyState
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 24) { // 24 between turns
+                        let lastID = session.messages.last?.id
+                        let canRetryLast = session.canRetry
                         ForEach(turns, id: \.first!.id) { turn in
                             VStack(alignment: .leading, spacing: 8) { // 8 inside a turn
                                 ForEach(turn) { message in
-                                    MessageView(message: message, isLast: message.id == session.messages.last?.id,
-                                                canRetry: message.id == session.messages.last?.id && session.canRetry,
+                                    // Equatable: only the streaming message re-renders per token.
+                                    MessageView(message: message, isLast: message.id == lastID,
+                                                canRetry: message.id == lastID && canRetryLast,
                                                 retry: { session.retry() }, openSettings: { openSettings() },
                                                 openQuote: { session.openQuote(message: message.id, segment: $0) },
                                                 selectQuote: { session.setQuote(QuoteRef(selection: $0, answer: message.id)) },
                                                 revealArea: { session.onRevealArea?($0, $1) })
+                                        .equatable()
                                         .id(message.id)
                                 }
                             }
@@ -163,16 +167,16 @@ struct SidebarView: View {
                     distanceFromBottom = new
                 }
                 // A new message is the user's own send (or its reply): always follow it.
-                .onChange(of: session.messages.count) { _, _ in scrollToBottom(proxy, animated: true) }
+                .onChange(of: session.messages.count) { _, _ in scrollToBottom(proxy) } // Return-to-send: instant
                 // Streaming text follows only while the user is at the bottom, at most every 150 ms.
                 .onChange(of: session.messages.last?.text) { _, _ in
                     guard distanceFromBottom < Self.bottomSlack, Date().timeIntervalSince(lastFollow) > 0.15 else { return }
                     lastFollow = Date()
-                    scrollToBottom(proxy, animated: false)
+                    scrollToBottom(proxy)
                 }
                 // The end of a reply (and its Save / Share row) is always reached if the user was following.
                 .onChange(of: session.isStreaming) { _, streaming in
-                    if !streaming, distanceFromBottom < Self.bottomSlack { scrollToBottom(proxy, animated: false) }
+                    if !streaming, distanceFromBottom < Self.bottomSlack { scrollToBottom(proxy) }
                 }
             }
         }
@@ -191,21 +195,21 @@ struct SidebarView: View {
         return out
     }
 
-    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
-        if animated && !reduceMotion {
-            withAnimation(.smooth(duration: 0.3)) { proxy.scrollTo("bottom", anchor: .bottom) }
-        } else {
-            proxy.scrollTo("bottom", anchor: .bottom)
-        }
+    private func scrollToBottom(_ proxy: ScrollViewProxy) {
+        proxy.scrollTo("bottom", anchor: .bottom)
     }
 
     private var emptyState: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 0) {
             Spacer()
             if !settings.isConfigured {
                 FoundOnThisMacCard()
-            } else if model.hasTextLayer {
-                Text(L10n.tr("Select text to ask about it")).foregroundStyle(.secondary)
+            } else if model.hasTextLayer, session.quote == nil {
+                // Hidden while a quote waits: it would be the wrong message, and it would jump up as the composer grows.
+                VStack(spacing: 16) { // D8: comfortable gap between the line and the link
+                    Text(L10n.tr("Select text to ask about it")).foregroundStyle(.secondary)
+                    SummarizeLink(model: model) // U11: a quiet link, never a card
+                }
             }
             Spacer()
         }
@@ -218,26 +222,40 @@ struct SidebarView: View {
     private var composer: some View {
         @Bindable var session = session
         return VStack(alignment: .leading, spacing: 8) {
-            if session.canUndoClear {
-                // ⌘K: a short way back instead of a confirmation dialog.
-                HStack(spacing: 4) {
-                    Text(L10n.tr("Chat cleared")).font(.caption).foregroundStyle(.secondary)
-                    Text(verbatim: "\u{00B7}").font(.caption).foregroundStyle(.tertiary)
-                    Button(L10n.tr("Undo")) { session.undoClear() }
-                        .actionLink()
-                }
-                .transition(.opacity)
-            } else if let notice = session.notice {
-                Text(notice).font(.caption).foregroundStyle(.secondary)
+            Group {
+                if session.canUndoClear {
+                    // ⌘K: a short way back instead of a confirmation dialog.
+                    HStack(spacing: 4) {
+                        Text(L10n.tr("Chat cleared")).font(.caption).foregroundStyle(.secondary)
+                        Text(verbatim: "\u{00B7}").font(.caption).foregroundStyle(.tertiary)
+                        Button(L10n.tr("Undo")) { session.undoClear() }
+                            .actionLink()
+                    }
                     .transition(.opacity)
+                } else if let notice = session.notice {
+                    Text(notice).font(.caption).foregroundStyle(.secondary)
+                        .transition(.opacity)
+                }
             }
-            if let quote = session.quote {
-                QuoteCard(quote: quote, lines: 3, showMeta: true, onRemove: { withAnimation(quoteAnimation) { session.clearQuote() } })
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
+            .animation(quoteAnimation, value: session.canUndoClear)
+            Group {
+                if let quote = session.quote {
+                    QuoteCard(quote: quote, lines: 3, showMeta: true, onRemove: { withAnimation(quoteAnimation) { session.clearQuote() } })
+                        .transition(.opacity) // D12/U3: opacity only, nil under Reduce Motion
+                }
+            }
+            .animation(quoteAnimation, value: session.quote)
+            if !settings.isConfigured {
+                // No model: the composer is off and one quiet line says what to do.
+                HStack(spacing: 8) {
+                    Text(L10n.tr("Choose a model in Settings first")).font(.caption).foregroundStyle(.secondary)
+                    Button(L10n.tr("Open Settings\u{2026}")) { openSettings() }.actionLink()
+                    Spacer(minLength: 0)
+                }
             }
             HStack(alignment: .bottom, spacing: 6) {
-                TextField(settings.isConfigured ? L10n.tr("Ask about this\u{2026}") : L10n.tr("Choose a model in Settings first"),
-                          text: $session.draft, axis: .vertical)
+                TextField(L10n.tr("Ask about this\u{2026}"), text: $session.draft, axis: .vertical)
+                    .disabled(!settings.isConfigured)
                     .textFieldStyle(.plain)
                     .lineLimit(1...6)
                     .focused($composerFocused)
@@ -255,30 +273,34 @@ struct SidebarView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
-            HStack(spacing: 8) {
-                Button { session.send(.translate) } label: {
-                    Label(L10n.tr("Translate"), systemImage: "translate")
+            Group {
+                if session.quote != nil {
+                    HStack(spacing: 16) {
+                    Button { session.send(.translate) } label: {
+                        Label(L10n.tr("Translate"), systemImage: "translate")
+                    }
+                    .actionLink() // quiet text + icon, same look as other links (D15)
+                    .disabled(!session.canUseQuote)
+                    .help(L10n.tr("Translate \u{2303}\u{2318}T"))
+                    Button { session.send(.explain) } label: {
+                        Label(L10n.tr("Explain"), systemImage: "lightbulb")
+                    }
+                    .actionLink() // quiet text + icon, same look as other links (D15)
+                    .disabled(!session.canUseQuote)
+                    .help(L10n.tr("Explain \u{2303}\u{2318}E"))
+                    Spacer()
+                    }
+                    // U3: opacity only.
+                    .transition(.opacity)
                 }
-                .buttonStyle(.bordered)
-                .disabled(!session.canUseQuote)
-                .help(L10n.tr("Translate \u{2303}\u{2318}T"))
-                Button { session.send(.explain) } label: {
-                    Label(L10n.tr("Explain"), systemImage: "lightbulb")
-                }
-                .buttonStyle(.bordered)
-                .disabled(!session.canUseQuote)
-                .help(L10n.tr("Explain \u{2303}\u{2318}E"))
-                Spacer()
             }
-            .buttonStyle(.bordered)
+            .animation(quoteAnimation, value: session.quote != nil)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .animation(quoteAnimation, value: session.quote)
-        .animation(quoteAnimation, value: session.canUndoClear)
     }
 
-    private var quoteAnimation: Animation { Motion.quick }
+    private var quoteAnimation: Animation? { reduceMotion ? nil : Motion.quick }
 
     private var sendOrStop: some View {
         Button {
@@ -358,7 +380,7 @@ struct MessageView: View {
         case .failed(let error):
             if !message.text.isEmpty { answer }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                Image(systemName: "exclamationmark.circle").foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 Text(error.localizedMessage).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
@@ -386,6 +408,14 @@ struct MessageView: View {
             // The hit area's padding would push the first label off the gutter: pull it back to the text edge.
             .padding(.leading, -4)
         }
+    }
+}
+
+/// Closures only capture the session and message ids, so they never decide equality: an unchanged message
+/// is not re-rendered while another one streams.
+extension MessageView: Equatable {
+    static func == (a: MessageView, b: MessageView) -> Bool {
+        a.message == b.message && a.isLast == b.isLast && a.canRetry == b.canRetry
     }
 }
 

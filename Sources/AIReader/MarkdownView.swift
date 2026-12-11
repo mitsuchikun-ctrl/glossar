@@ -16,10 +16,30 @@ struct MarkdownView: View {
         text.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) } ? 5 : 3
     }
 
+    /// Parsed once per text (a finished message re-renders without re-parsing).
+    private var blocks: [MarkdownBlock] {
+        let key = text as NSString
+        if let hit = Self.blockCache.object(forKey: key) { return hit.value }
+        let parsed = MarkdownBlocks.parse(text)
+        Self.blockCache.setObject(BlocksBox(parsed), forKey: key)
+        return parsed
+    }
+
+    private static let blockCache: NSCache<NSString, BlocksBox> = {
+        let cache = NSCache<NSString, BlocksBox>()
+        cache.countLimit = 64
+        return cache
+    }()
+
+    private final class BlocksBox {
+        let value: [MarkdownBlock]
+        init(_ value: [MarkdownBlock]) { self.value = value }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let onSelect {
-                ForEach(Array(Self.runs(MarkdownBlocks.parse(text)).enumerated()), id: \.offset) { _, run in
+                ForEach(Array(Self.runs(blocks).enumerated()), id: \.offset) { _, run in
                     switch run {
                     case .text(let blocks):
                         SelectableText(blocks: blocks, lineSpacing: answerLineSpacing, onQuote: onQuote, onSelect: onSelect)
@@ -28,7 +48,7 @@ struct MarkdownView: View {
                     }
                 }
             } else {
-                ForEach(Array(MarkdownBlocks.parse(text).enumerated()), id: \.offset) { _, block in
+                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                     blockView(block)
                 }
             }

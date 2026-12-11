@@ -2,6 +2,12 @@
 
 extension L10nZhHans {
     static let partner6: [String: String] = [
+        "A quote is waiting. Show the AI sidebar (\u{21E7}\u{2318}A)": "有引用待提问。显示 AI 侧栏（\u{21E7}\u{2318}A）",
+        "Quote waiting": "有引用待提问",
+        "Search (\u{2318}F)": "搜索（\u{2318}F）",
+        "Summarize Document": "总结文档",
+        "Summarize this document": "总结这份文档",
+        "Role: %@": "角色：%@",
         // Role picker
         "Role": "角色",
         "Partner": "伙伴",
@@ -19,12 +25,6 @@ extension L10nZhHans {
         "Instruction": "说明",
         "Knows CPCA and CABIA data; compares with last year.": "熟悉乘联会和电池联盟数据，并与去年对比。",
         // Opening summary
-        "About this document": "关于本文档",
-        "Hide": "隐藏",
-        "More": "更多",
-        "Less": "收起",
-        "Summarize": "总结",
-        "Ask for a 3-line summary and key terms": "生成三行摘要和关键词",
         "Summarize this document in 3 lines, then list its key terms.": "用三行总结这份文档，然后列出关键词。",
         // Settings → About You
         "About You": "关于你",

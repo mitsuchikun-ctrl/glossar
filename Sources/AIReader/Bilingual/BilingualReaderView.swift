@@ -33,14 +33,14 @@ struct BilingualReaderView: View {
                         .id(page)
                 }
             }
+            .frame(maxWidth: .infinity) // fill the width so the centred column stays centred, like Original
             .scrollTargetLayout()
             .padding(.vertical, 24)
             .padding(.horizontal, 48)
         }
         .scrollPosition(id: $bilingual.scrolledPage, anchor: .top)
-        // White paper in Light and Dark, like the PDF, web and EPUB pages; the window chrome keeps the system look.
-        .background(Color.white, ignoresSafeAreaEdges: []) // never under the toolbar or the translucent sidebar
-        .environment(\.colorScheme, .light)
+        // Follows Light/Dark with the system, like the rest of the window.
+        .background(Color(nsColor: .textBackgroundColor), ignoresSafeAreaEdges: []) // never under the toolbar or the translucent sidebar
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { bilingual.viewWidthChanged($0) }
     }
 }
@@ -59,6 +59,7 @@ private struct BilingualPageView: View {
                 Rectangle().fill(.separator).frame(height: 0.5)
             }
             .frame(maxWidth: columnWidth)
+            .frame(maxWidth: .infinity, alignment: .center)
             if let found {
                 VStack(alignment: .center, spacing: 20) {
                     ForEach(found) { p in
@@ -66,6 +67,7 @@ private struct BilingualPageView: View {
                     }
                 }
                 .frame(maxWidth: columnWidth)
+                .frame(maxWidth: .infinity, alignment: .center)
             } else {
                 Color.clear.frame(height: 200)
             }
@@ -168,14 +170,19 @@ private struct FigureView: View {
     var body: some View {
         Group {
             if let image = model.figures[paragraph.id] {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: image.size.width / 2)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.separator, lineWidth: 0.5))
-                    .onTapGesture { model.openInOriginal(paragraph) }
-                    .help(L10n.tr("Click to see it in the original"))
+                Button { model.openInOriginal(paragraph) } label: {
+                    Image(nsImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(maxWidth: image.size.width / 2)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.separator, lineWidth: 0.5))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(L10n.tr("Click to see it in the original"))
+                .accessibilityLabel(L10n.tr("Table or figure"))
+                .accessibilityHint(L10n.tr("Shows it in the original"))
             } else {
                 RoundedRectangle(cornerRadius: 4).fill(.quaternary).frame(height: 80)
             }
@@ -280,9 +287,10 @@ private struct ParagraphText: NSViewRepresentable {
         c.key = key
         let style = NSMutableParagraphStyle()
         style.lineSpacing = 4
-        // Body paragraphs regular (both the original and the translation); only headings are semibold.
-        let font = heading ? NSFont.systemFont(ofSize: 17 * scale, weight: .semibold)
-                           : NSFont.systemFont(ofSize: 15 * scale, weight: .regular)
+        // Body paragraphs regular; original headings semibold. The translation is quieter than the original:
+        // a touch smaller, and its headings only medium weight.
+        let font = heading ? NSFont.systemFont(ofSize: (secondary ? 16 : 17) * scale, weight: secondary ? .medium : .semibold)
+                           : NSFont.systemFont(ofSize: (secondary ? 14 : 15) * scale, weight: .regular)
         view.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: [
             .font: font,
             .foregroundColor: secondary ? NSColor.secondaryLabelColor : NSColor.labelColor,

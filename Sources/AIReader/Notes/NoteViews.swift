@@ -111,40 +111,27 @@ enum NoteDraft {
     }
 }
 
-/// Sidebar header switch: Chat | Notes (owner decision 2026-12-10, replaces a single Notes button). Two fixed-width
-/// segments so the switch never changes size between "Notes" and "Notes 3".
+/// Sidebar header: one Notes icon toggle (D19; replaces the Chat | Notes switch). Selected = the notes panel is shown.
+/// The count lives in the notes panel header.
 struct NotesToggle: View {
     let model: ReaderModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let count = NoteStore.shared.notes(forDocumentAt: model.fileURL?.path, named: model.documentName).count
-        HStack(spacing: 2) {
-            segment(L10n.tr("Chat"), selected: !model.showsNotes) { set(false) }
-            segment(count > 0 ? L10n.tr("Notes %d", count) : L10n.tr("Notes"), selected: model.showsNotes) { set(true) }
-        }
-        .padding(2)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 7))
-        .help(L10n.tr("Switch between the chat and this document\u{2019}s notes"))
-        .accessibilityElement(children: .contain)
-    }
-
-    private func set(_ notes: Bool) {
-        withAnimation(reduceMotion ? nil : Motion.quick) { model.showsNotes = notes }
-    }
-
-    private func segment(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
+        let selected = model.showsNotes
+        Button {
+            withAnimation(reduceMotion ? nil : Motion.quick) { model.showsNotes.toggle() }
+        } label: {
+            Image(systemName: "bookmark")
                 .font(.callout)
-                .monospacedDigit()
-                .lineLimit(1)
-                .frame(width: 62, height: 20)
+                .frame(width: 26, height: 22)
                 .background(selected ? Color.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 5))
                 .contentShape(RoundedRectangle(cornerRadius: 5))
         }
         .buttonStyle(.plain)
         .foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+        .help(L10n.tr("Notes"))
+        .accessibilityLabel(L10n.tr("Notes"))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -199,7 +186,7 @@ struct NotesPanel: View {
 
     private var header: some View {
         HStack(spacing: 4) {
-            // The switch above already says "Notes": here just the count (owner decision 2026-12-10).
+            // The Notes icon in the sidebar header already says "Notes": here just the count (owner decision 2026-12-10).
             Text(notes.count == 1 ? L10n.tr("1 note") : L10n.tr("%d notes", notes.count))
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -259,20 +246,37 @@ private struct NoteRow: View {
     let reveal: (Int) -> Void
     /// Click a note to read all of it; click again to fold it.
     @State private var expanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private func toggle() { withAnimation(reduceMotion ? nil : Motion.quick) { expanded.toggle() } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) { // same type and spacing as the chat
-            if let page = note.pageIndex {
-                Button { reveal(page) } label: {
-                    Text(L10n.tr("p.%d", page + 1))
-                        .font(.caption.monospacedDigit())
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1)
-                        .background(.quaternary, in: Capsule())
+            HStack(spacing: 6) {
+                if let page = note.pageIndex {
+                    Button { reveal(page) } label: {
+                        Text(L10n.tr("p.%d", page + 1))
+                            .font(.caption.monospacedDigit())
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(.quaternary, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help(L10n.tr("Go to Page"))
+                }
+                Spacer(minLength: 0)
+                Button { toggle() } label: {
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.caption)
+                        .frame(width: 22, height: 18)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help(L10n.tr("Go to Page"))
+                .foregroundStyle(.tertiary)
+                .help(expanded ? L10n.tr("Show less") : L10n.tr("Show the whole note"))
+                .accessibilityLabel(expanded ? L10n.tr("Show less") : L10n.tr("Show the whole note"))
+                .accessibilityValue(expanded ? L10n.tr("Expanded") : L10n.tr("Collapsed"))
             }
             if let quote = note.quote, !quote.isEmpty {
                 Text(quote)
@@ -292,8 +296,8 @@ private struct NoteRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 6)
         .contentShape(Rectangle())
-        .onTapGesture { withAnimation(Motion.quick) { expanded.toggle() } }
-        .accessibilityAction(named: expanded ? L10n.tr("Less") : L10n.tr("More")) { expanded.toggle() }
+        // Mouse: click the note. Keyboard and VoiceOver: the chevron Button above (text stays selectable).
+        .onTapGesture { toggle() }
         .textSelection(.enabled)
     }
 }

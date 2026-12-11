@@ -27,8 +27,6 @@ struct FoundOnThisMacCard: View {
                     .buttonStyle(.bordered)
                     .controlSize(.regular)
             } else {
-                Text(L10n.tr("Found on this Mac"))
-                    .font(.headline)
                 // Native choices, all the same weight: none is pushed as "the" answer (U15).
                 ForEach(Array(choices.enumerated()), id: \.offset) { _, choice in
                     ChoiceButton(choice: choice)

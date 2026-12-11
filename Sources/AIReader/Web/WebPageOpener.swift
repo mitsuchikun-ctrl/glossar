@@ -1,6 +1,7 @@
 import AppKit
 import PDFKit
 import ReaderCore
+import SwiftUI
 
 // SHARED SIGNATURES (Stage 6 Step 0), implementation: Worker 3.
 
@@ -8,31 +9,34 @@ import ReaderCore
 /// The page is downloaded once (only the address given, then its article images), cleaned like Safari Reader, laid
 /// out into PDF pages in `~/Library/Caches/Glossar/Web/` and opened as a normal document window.
 enum WebPageOpener {
-    /// File → Open Web Page… (⇧⌘O): ask for an address, then open it.
+    /// File → Open Web Page… (⇧⌘O) with no reader window to hold the address sheet: open the address on the clipboard,
+    /// if there is one. (With a window, the menu shows `WebAddressSheet` on it instead.)
     @MainActor static func promptForURL() {
-        let alert = NSAlert()
-        alert.messageText = L10n.tr("Open Web Page")
-        alert.informativeText = L10n.tr("Paste the address of an article, blog post or news page.")
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
-        field.placeholderString = "https://"
-        field.lineBreakMode = .byTruncatingMiddle
-        field.usesSingleLineMode = true
-        if let clip = NSPasteboard.general.string(forType: .string), let url = WebPageFetcher.normalized(clip),
-           clip.lowercased().hasPrefix("http") {
-            field.stringValue = url.absoluteString
-        }
-        alert.accessoryView = field
-        alert.addButton(withTitle: L10n.tr("Open"))
-        alert.addButton(withTitle: L10n.tr("Cancel"))
-        alert.window.initialFirstResponder = field
-        alert.layout()
-        field.selectText(nil)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        guard let url = WebPageFetcher.normalized(field.stringValue) else {
-            showError(L10n.tr("That doesn\u{2019}t look like a web address."))
-            return
-        }
+        guard let clip = NSPasteboard.general.string(forType: .string), clip.lowercased().hasPrefix("http"),
+              let url = WebPageFetcher.normalized(clip) else { NSSound.beep(); return }
         open(url: url)
+    }
+
+    /// Like `open(url:)`, but returns the one-line error instead of showing an alert (nil when the page opened or the
+    /// task was cancelled). Used by the address sheet.
+    @MainActor static func openReporting(_ url: URL) async -> String? {
+        guard let target = WebPageFetcher.normalized(url.absoluteString) else {
+            return L10n.tr("That doesn\u{2019}t look like a web address.")
+        }
+        do {
+            let (pdf, title) = try await load(target)
+            let file = try await save(pdf, title: title)
+            let failed: Bool = await withCheckedContinuation { continuation in
+                NSDocumentController.shared.openDocument(withContentsOf: file, display: true) { _, _, error in
+                    continuation.resume(returning: error != nil)
+                }
+            }
+            return failed ? L10n.tr("This page couldn\u{2019}t be laid out into pages.") : nil
+        } catch is CancellationError {
+            return nil
+        } catch {
+            return message(for: error)
+        }
     }
 
     /// Fetch, clean, lay out into pages and open in a window.
@@ -256,5 +260,72 @@ final class WebServiceProvider: NSObject {
             if let url = match.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") { return url }
         }
         return WebPageFetcher.normalized(text)
+    }
+}
+
+
+/// File → Open Web Page…: the address field as a sheet on the reader window. Problems show as one quiet line here
+/// (U16), never as an alert.
+struct WebAddressSheet: View {
+    @Binding var isPresented: Bool
+    @State private var text = ""
+    @State private var problem: String?
+    @State private var loading = false
+    @State private var task: Task<Void, Never>?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.tr("Open Web Page")).font(.headline)
+            Text(L10n.tr("Paste the address of an article, blog post or news page."))
+                .font(.callout).foregroundStyle(.secondary)
+            TextField(L10n.tr("Web address"), text: $text, prompt: Text("https://"))
+                .textFieldStyle(.roundedBorder)
+                .lineLimit(1)
+                .focused($focused)
+                .disabled(loading)
+                .onSubmit { go() }
+                .onChange(of: text) { _, _ in problem = nil }
+                .accessibilityLabel(L10n.tr("Web address"))
+            Text(problem ?? " ")
+                .font(.callout).foregroundStyle(.secondary)
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                .opacity(problem == nil ? 0 : 1)
+                .accessibilityHidden(problem == nil)
+            HStack(spacing: 10) {
+                if loading { ProgressView().controlSize(.small) }
+                Spacer()
+                Button(L10n.tr("Cancel"), role: .cancel) { task?.cancel(); isPresented = false }
+                    .keyboardShortcut(.cancelAction)
+                Button(L10n.tr("Open")) { go() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(loading || text.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+        .onAppear {
+            if let clip = NSPasteboard.general.string(forType: .string), clip.lowercased().hasPrefix("http"),
+               let url = WebPageFetcher.normalized(clip) {
+                text = url.absoluteString
+            }
+            focused = true
+        }
+        .onDisappear { task?.cancel() }
+    }
+
+    private func go() {
+        guard !loading else { return }
+        guard let url = WebPageFetcher.normalized(text) else {
+            problem = L10n.tr("That doesn\u{2019}t look like a web address.")
+            return
+        }
+        loading = true
+        problem = nil
+        task = Task { @MainActor in
+            let error = await WebPageOpener.openReporting(url)
+            loading = false
+            if let error { problem = error } else if !Task.isCancelled { isPresented = false }
+        }
     }
 }
