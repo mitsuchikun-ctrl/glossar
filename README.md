@@ -4,6 +4,8 @@
 <p align="center">A quiet Mac reader with an AI reading partner.</p>
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a></p>
 
+<p align="center"><a href="https://github.com/mitsuchikun-ctrl/glossar/releases/latest"><b>⬇ Download the latest version</b></a><br><sub>Apple silicon · macOS 27 or later</sub></p>
+
 <p align="center"><img src="docs/screenshot.png" width="800" alt="Glossar with a sentence quoted in the AI sidebar"></p>
 
 Glossar is a quiet, immersive reader: no clutter and no distractions, just you and the page.
@@ -43,7 +45,7 @@ Choose one in Settings → Model (or click **Restart AI Setup Guide** and follow
 
 **Requirements:** a Mac with Apple silicon (M1 or later) and macOS 27 or later.
 
-1. Download the latest `Glossar-<version>.dmg` from the [Releases](../../releases/latest) page.
+1. Download the latest `Glossar-<version>.dmg` from the [Releases](https://github.com/mitsuchikun-ctrl/glossar/releases/latest) page.
 2. Open it and drag **Glossar** onto **Applications**.
 3. The first time you open it, macOS warns that it can't verify the developer, because this build is not notarised by Apple. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only need to do this once.
 

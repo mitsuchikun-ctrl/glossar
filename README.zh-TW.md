@@ -4,6 +4,8 @@
 <p align="center">一款安靜的 Mac 閱讀器，附有 AI 閱讀夥伴。</p>
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <b>繁體中文</b> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a></p>
 
+<p align="center"><a href="https://github.com/mitsuchikun-ctrl/glossar/releases/latest"><b>⬇ 下載最新版本</b></a><br><sub>Apple 晶片 · macOS 27 或以上版本</sub></p>
+
 <p align="center"><img src="docs/screenshot.png" width="800" alt="Glossar 的 AI 側邊欄中引用了一句原文"></p>
 
 Glossar 是一款安靜、沉浸的閱讀器：沒有雜亂，沒有干擾，只有你和頁面。
@@ -43,7 +45,7 @@ Glossar 是一款安靜、沉浸的閱讀器：沒有雜亂，沒有干擾，只
 
 **系統需求：** 搭載 Apple 晶片（M1 或更新）的 Mac，以及 macOS 27 或以上版本。
 
-1. 從 [Releases](../../releases/latest) 頁面下載最新的 `Glossar-<version>.dmg`。
+1. 從 [Releases](https://github.com/mitsuchikun-ctrl/glossar/releases/latest) 頁面下載最新的 `Glossar-<version>.dmg`。
 2. 開啟它，將 **Glossar** 拖移到 **應用程式** 上。
 3. 第一次開啟時，macOS 會提示無法驗證開發者，因為此版本未經 Apple 公證。請打開 **系統設定 → 隱私權與安全性**，向下捲動並點按 **強制打開**。只需要操作這一次。
 

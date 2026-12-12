@@ -4,6 +4,8 @@
 <p align="center">AI の読書パートナーと一緒に読む、静かな Mac 用リーダー。</p>
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <b>日本語</b> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a></p>
 
+<p align="center"><a href="https://github.com/mitsuchikun-ctrl/glossar/releases/latest"><b>⬇ 最新版をダウンロード</b></a><br><sub>Apple シリコン · macOS 27 以降</sub></p>
+
 <p align="center"><img src="docs/screenshot.png" width="800" alt="AI サイドバーに一文が引用された Glossar"></p>
 
 Glossar は、静かに没頭できるリーダーです。余計なものも、気を散らすものもなく、あるのはあなたとページだけです。
@@ -43,7 +45,7 @@ Glossar は、静かに没頭できるリーダーです。余計なものも、
 
 **動作環境:** Apple シリコン（M1 以降）搭載の Mac と、macOS 27 以降。
 
-1. [Releases](../../releases/latest) ページから最新の `Glossar-<version>.dmg` をダウンロードします。
+1. [Releases](https://github.com/mitsuchikun-ctrl/glossar/releases/latest) ページから最新の `Glossar-<version>.dmg` をダウンロードします。
 2. 開いて、**Glossar** を **アプリケーション** にドラッグします。
 3. 初めて開くとき、macOS が「開発元を検証できません」と警告します。このビルドは Apple の公証を受けていないためです。**システム設定 → プライバシーとセキュリティ**を開き、下へスクロールして**このまま開く**をクリックしてください。必要なのは最初の一度だけです。
 

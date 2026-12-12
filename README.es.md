@@ -4,6 +4,8 @@
 <p align="center">Un lector tranquilo para Mac, con un compañero de lectura con IA.</p>
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <b>Español</b> · <a href="README.fr.md">Français</a></p>
 
+<p align="center"><a href="https://github.com/mitsuchikun-ctrl/glossar/releases/latest"><b>⬇ Descargar la última versión</b></a><br><sub>Apple silicon · macOS 27 o posterior</sub></p>
+
 <p align="center"><img src="docs/screenshot.png" width="800" alt="Glossar con una frase citada en la barra lateral de IA"></p>
 
 Glossar es un lector tranquilo e inmersivo: sin desorden y sin distracciones, solo tú y la página.
@@ -43,7 +45,7 @@ Elige uno en **Settings → Model** (Ajustes → Modelo), o pulsa **Restart AI S
 
 **Requisitos:** un Mac con Apple silicon (M1 o posterior) y macOS 27 o posterior.
 
-1. Descarga el último `Glossar-<version>.dmg` desde la página de [Releases](../../releases/latest).
+1. Descarga el último `Glossar-<version>.dmg` desde la página de [Releases](https://github.com/mitsuchikun-ctrl/glossar/releases/latest).
 2. Ábrelo y arrastra **Glossar** a **Aplicaciones**.
 3. La primera vez que lo abras, macOS avisará de que no puede verificar al desarrollador, porque esta versión no está notarizada por Apple. Abre **Ajustes del Sistema → Privacidad y seguridad**, desplázate hacia abajo y pulsa **Abrir igualmente**. Solo tendrás que hacerlo una vez.
 
