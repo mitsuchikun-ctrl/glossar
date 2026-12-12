@@ -434,7 +434,7 @@ private func pager(_ provider: FakeProvider, local: Bool = true, budget: Int = 1
 
 @Suite struct SameLanguageTests {
     @Test func sameLanguageNeedsNoTranslation() {
-        #expect(!AppLanguage.chinese.needsTranslation("3. 中国市场装车量"))
+        #expect(!AppLanguage.chinese.needsTranslation("5. 睡眠与记忆"))
         #expect(AppLanguage.chinese.needsTranslation("1. Market size and growth"))
         #expect(!AppLanguage.english.needsTranslation("Market size and growth"))
         #expect(AppLanguage.english.needsTranslation("中国动力电池装车量"))

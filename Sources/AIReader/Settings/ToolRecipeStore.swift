@@ -75,30 +75,11 @@ final class ToolRecipeStore {
         bots = list
     }
 
-    /// Turns a custom recipe on or off; returns the saved recipe.
-    @discardableResult
-    func setEnabled(_ enabled: Bool, id: String) throws -> ToolRecipe? {
-        guard var recipe = recipe(id: id), recipe.source != .builtIn else { return nil }
-        recipe.enabled = enabled
-        try save(recipe)
-        return recipe
-    }
-
     func delete(id: String) throws {
         guard let recipe = recipe(id: id), recipe.source != .builtIn else { return }
         try ToolRecipeLibrary.delete(id: id, in: folder)
         RecipeApprovals.revoke(id: id)
         bots.removeAll { $0.id == id }
-    }
-
-    /// An id for a new recipe that no other recipe uses: "my-tool", "my-tool-2", …
-    func freeID(for name: String) -> String {
-        let base = RecipeValidation.makeID(from: name)
-        let taken = Set(bots.map(\.id))
-        if !taken.contains(base) { return base }
-        var n = 2
-        while taken.contains("\(base)-\(n)") { n += 1 }
-        return "\(base)-\(n)"
     }
 
     // MARK: Watching

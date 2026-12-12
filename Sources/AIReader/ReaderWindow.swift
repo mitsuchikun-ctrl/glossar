@@ -3,7 +3,7 @@ import PDFKit
 import ReaderCore
 import SwiftUI
 
-// OWNER: Worker L (Stage 3), incl. ReaderCommands. Keep the Worker B hooks marked "B hook" exactly as they are
+// OWNER: Worker L (Stage 3), incl. ReaderCommands. Stage 7: keep the lines marked "S7 hook" (specs/stage7-interfaces.md). Keep the Worker B hooks marked "B hook" exactly as they are
 // (specs/stage3-interfaces.md §3).
 
 struct ReaderWindow: View {
@@ -97,6 +97,7 @@ struct ReaderWindow: View {
                     .help(quoteWaiting ? L10n.tr("A quote is waiting. Show the AI sidebar (\u{21E7}\u{2318}A)")
                                        : L10n.tr("Show or hide the AI sidebar (\u{21E7}\u{2318}A)"))
                     .accessibilityValue(quoteWaiting ? L10n.tr("Quote waiting") : "")
+                    .helperAnchor(.sidebarToggle) // S7 hook
                 }
                 // D17: search is a magnifier until used or ⌘F, then a compact field (SwiftUI's minimised
                 // search toolbar behaviour isn't available on macOS).
@@ -136,6 +137,25 @@ struct ReaderWindow: View {
             .background(WindowAccessor { model.attach($0); localizeSearchField(in: $0) })
             .onChange(of: model.sidebarOpen) { _, open in
                 if open && model.session.quote != nil { model.focusComposerToken += 1 }
+                if open {
+                    // A quote that was already waiting counts as "selected" for the tour (it can't be selected twice).
+                    if model.session.quote != nil { HelperModel.shared.notify(.textSelected) }
+                    HelperModel.shared.notify(.sidebarOpened)
+                }
+            }
+            // S7 hooks (Step 0): the "Set up AI" helper's first-launch start and the events that move its tour on.
+            .helperOverlay(HelperModel.shared)
+            .onChange(of: model.loadState == .ready) { _, ready in
+                guard ready else { return }
+                HelperModel.shared.documentDidOpen()
+                HelperModel.shared.notify(.documentOpened)
+            }
+            // Every new selection counts, also one that replaces an earlier quote (the tour must never wait forever).
+            .onChange(of: model.session.quote) { _, quote in
+                if quote != nil { HelperModel.shared.notify(.textSelected) }
+            }
+            .onChange(of: model.session.messages.count) { old, new in
+                if new > old { HelperModel.shared.notify(.questionAsked) }
             }
             .task {
                 guard model.pdf == nil else { return }  // a re-run must never blank a window that already loaded
@@ -223,6 +243,7 @@ struct ReaderWindow: View {
                 }
             }
             .animation(Motion.quick, value: model.viewMode)
+            .helperAnchor(.documentPage) // S7 hook
     }
 
     /// The toolbar search field's placeholder and accessibility label follow the app language, not the Mac's.
@@ -322,6 +343,12 @@ struct ReaderCommands: Commands {
                 Button(L10n.tr("Find Next")) { model?.findNext() }.keyboardShortcut("g", modifiers: .command).disabled(model == nil)
                 Button(L10n.tr("Find Previous")) { model?.findPrevious() }.keyboardShortcut("g", modifiers: [.command, .shift]).disabled(model == nil)
             }
+        }
+        // Two separate guides, each restartable (owner decision 2026-12-11).
+        CommandGroup(before: .help) {
+            Button(L10n.tr("Restart User Guide")) { HelperModel.shared.startReadingTour() }
+            Button(L10n.tr("Restart AI Setup Guide")) { HelperModel.shared.startSetUpAI() }
+            Divider()
         }
         CommandMenu(L10n.tr("Go")) {
             Button(L10n.tr("Go to Page\u{2026}")) { model?.goToText = ""; model?.showGoTo = true }

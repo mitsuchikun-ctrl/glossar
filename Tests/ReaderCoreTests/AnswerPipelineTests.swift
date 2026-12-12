@@ -74,12 +74,12 @@ import Testing
     func hasHan(_ s: String) -> Bool { s.unicodeScalars.contains { Language.isCJK($0) } }
 
     @Test func askAndExplainFollowAppLanguage() {
-        let q = "Lithium iron phosphate (LFP) cells cost about 20% less"
+        let q = "Deep sleep is linked to the storage of facts and events"
         for kind in [RequestKind.ask, .explain] {
             let zh = DemoProvider.answer(for: request(kind, language: .chinese, quote: q))
-            #expect(hasHan(zh.replacingOccurrences(of: "Lithium iron phosphate (LFP) chemistry now powers more than half of all new battery packs.", with: "")
-                .replacingOccurrences(of: "Sodium-ion cells overtook LFP in 2025.", with: "")
-                .replacingOccurrences(of: "Lithium iron phosphate (LFP) cells cost about 20% less per kilowatt-hour than nickel-cobalt-manganese (NCM) cells", with: "")))
+            #expect(hasHan(zh.replacingOccurrences(of: "While we sleep, the brain keeps working", with: "")
+                .replacingOccurrences(of: "Dreams are the only time memories are stored.", with: "")
+                .replacingOccurrences(of: "Deep sleep is linked to the storage of facts and events", with: "")))
             #expect(zh.contains("<memory>"))
             let en = DemoProvider.answer(for: request(kind, language: .english, quote: q))
             #expect(!hasHan(en))
@@ -88,7 +88,7 @@ import Testing
 
     @Test func chineseAskKeepsWrongQuote() {
         let zh = DemoProvider.answer(for: request(.ask, language: .chinese, quote: nil))
-        #expect(zh.contains("Sodium-ion cells overtook LFP in 2025."))
+        #expect(zh.contains("Dreams are the only time memories are stored."))
         #expect(zh.contains("演示"))
     }
 

@@ -112,6 +112,7 @@ struct AIReaderApp: App {
 
         Settings {
             SettingsView()
+                .helperOverlay(HelperModel.shared) // S7 hook: the guide also runs in Settings
         }
         .windowResizability(.contentSize)
     }

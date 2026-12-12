@@ -53,7 +53,7 @@ public enum Prompts {
         The caption cites its source as a quote, [[p.12: exact words]], never as a bare "(p.12)". \
         Use only numbers from the document (rule 6); if the document lacks them, say so instead of drawing. Formats:
         ```chart
-        {"type":"bar","title":"Share of installations, 2025","unit":"%","series":[{"name":"2025","points":[{"x":"China","y":62}]}]}
+        {"type":"bar","title":"Hours of sleep needed","unit":"h","series":[{"name":"Hours","points":[{"x":"Teens","y":9}]}]}
         ```
         (type is bar, line or pie; one series per line or bar group; x is a label, y a number.)
         ```mermaid

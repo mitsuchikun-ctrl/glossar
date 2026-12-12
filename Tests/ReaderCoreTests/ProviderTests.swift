@@ -178,9 +178,9 @@ let sampleRequest = ModelRequest(system: "sys", turns: [ChatTurn(role: .user, te
     }
 
     @Test func translatesSampleParagraph() async throws {
-        let req = ModelRequest(system: "", turns: [], kind: .translate, question: "", quote: "the total, 1,187 GWh in 2025")
+        let req = ModelRequest(system: "", turns: [], kind: .translate, question: "", quote: "Most adults need about seven to nine hours of sleep each night.")
         let out = try await collect(DemoProvider(chunkDelay: .milliseconds(1)).stream(req))
-        #expect(out.contains("1,187 GWh"))
+        #expect(out.contains("睡眠"))
     }
 }
 

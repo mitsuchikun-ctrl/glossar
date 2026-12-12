@@ -147,13 +147,13 @@ import Testing
                 Issue.record("no chart block"); return
             }
             let spec = try #require(ChartSpec.decode(src))
-            #expect(spec.series[0].points.map(\.y) == [62, 17, 11])
+            #expect(spec.series[0].points.map(\.y) == [9, 8, 7])
             let flow = try #require(DemoProvider.pictureAnswer(question: chinese ? "画个流程" : "a diagram please", chinese: chinese))
             guard case .visual(.mermaid, let m)? = MarkdownBlocks.parse(flow).first(where: { if case .visual = $0 { true } else { false } }) else {
                 Issue.record("no mermaid block"); return
             }
             #expect(MermaidGraph.parse(m) != nil)
         }
-        #expect(DemoProvider.pictureAnswer(question: "what is LFP?", chinese: false) == nil)
+        #expect(DemoProvider.pictureAnswer(question: "what is REM?", chinese: false) == nil)
     }
 }

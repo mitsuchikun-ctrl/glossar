@@ -96,9 +96,9 @@ private struct RoleEditor: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(isNew ? L10n.tr("New Role") : L10n.tr("Edit Role")).font(.headline)
             Form {
-                TextField(L10n.tr("Name"), text: $name, prompt: Text(L10n.tr("Battery analyst")))
+                TextField(L10n.tr("Name"), text: $name, prompt: Text(L10n.tr("Study coach")))
                 TextField(L10n.tr("Instruction"), text: $instruction,
-                          prompt: Text(L10n.tr("Knows CPCA and CABIA data; compares with last year.")), axis: .vertical)
+                          prompt: Text(L10n.tr("Explains in simple words and asks me one question to check.")), axis: .vertical)
                     .lineLimit(2...4)
             }
             .formStyle(.columns)

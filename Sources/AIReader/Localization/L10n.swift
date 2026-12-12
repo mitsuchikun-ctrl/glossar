@@ -25,7 +25,9 @@ enum L10n {
                       L10nZhHans.connect, L10nZhHans.bots, L10nZhHans.language, L10nZhHans.thumbnails,
                       L10nZhHans.formats, L10nZhHans.stage6,
                       L10nZhHans.notes6, L10nZhHans.share6, L10nZhHans.web6, L10nZhHans.partner6, L10nZhHans.answerLanguage,
-                      L10nZhHans.sweepB, L10nZhHans.sweepC] {
+                      L10nZhHans.sweepB, L10nZhHans.sweepC,
+                      L10nZhHans.guide7, L10nZhHans.helper7, L10nZhHans.connect7, L10nZhHans.update7, L10nZhHans.sample7,
+                      L10nZhHans.buttons8, L10nZhHans.setUp8, L10nZhHans.buttonsB8, L10nZhHans.buttonsC8] {
             all.merge(table) { _, new in new }
         }
         return all

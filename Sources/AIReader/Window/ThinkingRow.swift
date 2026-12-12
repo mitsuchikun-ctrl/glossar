@@ -40,23 +40,14 @@ struct ThoughtRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Button {
-                withAnimation(Motion.quick) { expanded.toggle() }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(L10n.tr("Thought for %d s", message.thoughtSeconds ?? 0)).monospacedDigit()
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .rotationEffect(.degrees(expanded ? 90 : 0))
-                        .accessibilityHidden(true)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
+            HStack(spacing: 0) {
+                RevealChevron(
+                    isExpanded: Binding(get: { expanded }, set: { value in withAnimation(Motion.quick) { expanded = value } }),
+                    title: L10n.tr("Thought for %d s", message.thoughtSeconds ?? 0))
+                    .monospacedDigit()
+                    .accessibilityValue(expanded ? L10n.tr("Expanded") : L10n.tr("Collapsed"))
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .accessibilityValue(expanded ? L10n.tr("Expanded") : L10n.tr("Collapsed"))
             if expanded {
                 ClippedScroll(maxHeight: 8 * Self.lineHeight) {
                     Text(message.reasoning)

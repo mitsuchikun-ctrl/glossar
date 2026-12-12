@@ -25,7 +25,7 @@ final class ReaderModel: TopicMember {
     var unlockFailed = false
 
     /// D18: closed in every new window (not persisted); demo launches keep it open so screenshots show it.
-    var sidebarOpen: Bool = LaunchOptions.isDemo
+    var sidebarOpen: Bool = LaunchOptions.isDemo && !LaunchOptions.demoHelper // S7: the tour teaches opening it
 
     var searchText = ""
     var showGoTo = false

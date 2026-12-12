@@ -2,428 +2,362 @@ import AppKit
 import ReaderCore
 import SwiftUI
 
-// SHARED SIGNATURE (Stage 4 Step 0), implementation: Worker 2. Worker 1 presents it from Settings → AI Bot.
-
-/// "Add a bot…": Set up with your AI agent (copy prompt), Import recipe, Custom tool (with Test).
-/// Nothing here runs a tool until the user clicks Test, and nothing is used until they click Enable.
+/// "Add AI Bot": one page, no Advanced (owner decision 2026-12-11). Top to bottom:
+///  1. every AI app found on this Mac, each with Use;
+///  2. "Which AI app do you use?" + Connect — a known app is installed and signed in;
+///  3. an app Glossar doesn't know by name: the button says Set Up; Glossar looks for a program of that name on
+///     this Mac, tries the usual one-shot ways to ask it, and offers Use when one answers (Stage 8).
+/// Nothing is used until the user clicks.
 struct AddBotSheet: View {
-    /// Called with the recipe the user enabled (Worker 1 then selects it).
+    /// Called with the recipe the user enabled (the caller then selects it).
     var onEnabled: (ToolRecipe) -> Void = { _ in }
 
-    enum Mode: Hashable { case agent, importJSON, custom }
-
-    @State private var mode: Mode = .agent
     @State private var store = ToolRecipeStore.shared
-    @State private var tester = RecipeTester()
-    /// Custom recipes present when the sheet opened; anything else is "new".
-    @State private var knownAtOpen: Set<String>?
+    @State private var setUp = NewBotSetUp()
+    @State private var saveProblem: String?
+    @State private var detector = ConnectionDetector.shared
+    @State private var settings = SettingsStore.shared
+    @State private var session = ConnectSession.shared
+    /// What the user typed for "Which AI app do you use?" (or a pasted recipe).
+    @State private var typedName = ""
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(L10n.tr("Add a Bot")).font(.title3.weight(.semibold))
-            Picker(L10n.tr("Add with"), selection: $mode) {
-                Text(L10n.tr("With an Agent")).tag(Mode.agent)
-                Text(L10n.tr("Paste Recipe")).tag(Mode.importJSON)
-                Text(L10n.tr("Manual")).tag(Mode.custom)
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.tr("Add AI Bot")).font(.title3.weight(.semibold))
+            foundSection
+            switch session.state {
+            case .idle:
+                if setUp.isIdle { nameField } else { setUpBlock }
+            case .running(let message, let fraction):
+                progressBlock(message: message, fraction: fraction)
+            case .needsUser(let message):
+                waitingBlock(message: message)
+            case .connected(let plan):
+                connectedBlock(plan)
+            case .failed(let message, let another):
+                failedBlock(message: message, chooseAnotherWay: another)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-
-            // One fixed sheet size for every tab, content from the top, short enough to sit inside the
-            // Settings window: switching tabs never resizes or re-centres it. The longer tabs scroll.
-            Group {
-                if mode != .agent {
-                    ScrollView { pane.padding(.top, 2).padding(.trailing, 12) }
-                } else {
-                    pane
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-
+            Spacer(minLength: 0)
             HStack {
                 Spacer()
-                Button(L10n.tr("Done")) { dismiss() }.keyboardShortcut(.cancelAction)
+                if case .connected = session.state {
+                    Button(L10n.tr("Done")) { dismiss() }.keyboardShortcut(.defaultAction)
+                } else {
+                    Button(L10n.tr("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                }
             }
         }
         .padding(20)
-        .frame(width: 460, height: 330, alignment: .topLeading)
-        .task {
-            await store.reload()
-            if knownAtOpen == nil { knownAtOpen = Set(store.bots.filter { $0.source != .builtIn }.map(\.id)) }
+        .frame(width: 460, alignment: .topLeading)
+        .frame(minHeight: 280, alignment: .topLeading)
+        .task { await detector.refresh() }
+        .task { await store.reload() }
+        .onAppear {
+            session.reset()
+            HelperModel.shared.notify(.addBotOpened)
         }
-        .onDisappear { tester.cancelAll() }
+        .onChange(of: guideState, initial: true) { _, state in HelperModel.shared.addBotState = state }
+        .onDisappear {
+            if session.isRunning { session.stop() }
+            setUp.stop()
+            BotTester.shared.cancelAll()
+            HelperModel.shared.addBotState = .none
+            HelperModel.shared.notify(.addBotClosed)
+        }
     }
+
+    /// Built-in bots that are installed and signed in but not added yet.
+    static func suggestions(detector: ConnectionDetector, settings: SettingsStore) -> [ToolRecipe] {
+        detector.readyBots.filter { $0.source == .builtIn && !settings.addedBotIDs.contains($0.id) }
+    }
+
+    private var suggestions: [ToolRecipe] { Self.suggestions(detector: detector, settings: settings) }
+
+    // MARK: 1. Found on this Mac
 
     @ViewBuilder
-    private var pane: some View {
-        switch mode {
-        case .agent: AgentSetupPane(pending: pending, tester: tester, enable: enable)
-        case .importJSON: ImportRecipePane(tester: tester, enable: enable)
-        case .custom: CustomToolPane(tester: tester, enable: enable)
-        }
-    }
-
-    /// Recipes waiting for the user: written by an agent and not enabled yet, or new since the sheet opened.
-    private var pending: [ToolRecipe] {
-        store.bots.filter { r in
-            r.source != .builtIn && (!r.enabled || !(knownAtOpen ?? []).contains(r.id))
-        }
-    }
-
-    private func enable(_ recipe: ToolRecipe) {
-        var recipe = recipe
-        recipe.enabled = true
-        do {
-            try store.save(recipe)
-            onEnabled(recipe)
-            dismiss()
-        } catch {
-            tester.results[recipe.id] = .failed(L10n.tr("Couldn't save the recipe."))
-        }
-    }
-}
-
-// MARK: - Set up with your AI agent
-
-private struct AgentSetupPane: View {
-    let pending: [ToolRecipe]
-    let tester: RecipeTester
-    let enable: (ToolRecipe) -> Void
-    @State private var toolName = ""
-    @State private var copied = false
-    /// Set by the first copy and kept: from then on Glossar is waiting for the agent's recipe.
-    @State private var waiting = false
-
-    private var trimmedName: String { toolName.trimmingCharacters(in: .whitespaces) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            AgentStep(number: 1, title: L10n.tr("Name the tool")) {
-                TextField(L10n.tr("Tool name, e.g. Grok"), text: $toolName)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(copyPrompt)
-            }
-            AgentStep(number: 2, title: L10n.tr("Copy the setup prompt into your AI agent")) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Button(copied ? L10n.tr("Copied") : L10n.tr("Copy Prompt"), action: copyPrompt)
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(trimmedName.isEmpty)
-                    Text(L10n.tr("Claude Code, Codex or another agent."))
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            AgentStep(number: 3, title: L10n.tr("Glossar adds it here when your agent finishes"),
-                      dimmed: !waiting && pending.isEmpty) {
-                if !pending.isEmpty {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 12) {
-                            ForEach(pending) { recipe in RecipeCard(recipe: recipe, tester: tester, enable: enable) }
+    private var foundSection: some View {
+        if !suggestions.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L10n.tr("Found on this Mac")).font(.caption).foregroundStyle(.secondary)
+                ForEach(suggestions) { found in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(found.name).font(.callout)
+                            Spacer()
+                            BotTestControl(recipe: found)
+                            Button(L10n.tr("Use")) { onEnabled(found); dismiss() }.quietAction()
                         }
-                    }
-                } else if waiting {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text(L10n.tr("Waiting for your agent…")).foregroundStyle(.secondary)
-                        Spacer()
-                        Button(L10n.tr("Show Recipe Folder")) { NSWorkspace.shared.open(ToolRecipeStore.shared.folder) }
-                            .actionLink()
+                        BotTestResult(recipeID: found.id)
                     }
                 }
             }
+            .helperAnchor(.addBotFound)
+            Divider()
         }
-        .onChange(of: toolName) { copied = false }
     }
 
-    private func copyPrompt() {
-        guard !trimmedName.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(AgentSetupPrompt.text(toolName: trimmedName), forType: .string)
-        copied = true
-        waiting = true
-    }
-}
+    // MARK: 2. Which AI app do you use?
 
-/// One numbered step: a small number, a one-line title, and its control indented under the title.
-private struct AgentStep<Content: View>: View {
-    let number: Int
-    let title: String
-    var dimmed = false
-    @ViewBuilder let content: Content
+    private var matchedPlan: AIPlan? { PlanNameMatcher.plan(for: typedName) }
+    private var trimmedName: String { typedName.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var hasText: Bool { !trimmedName.isEmpty }
 
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(verbatim: "\(number)")
-                .font(.callout.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 18, alignment: .center)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(title).font(.callout.weight(.medium))
-                    .foregroundStyle(dimmed ? .secondary : .primary)
-                    .accessibilityLabel(L10n.tr("Step %d: %@", number, title))
-                content
+    private var nameField: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L10n.tr("Which AI app do you use?")).font(.callout.weight(.medium))
+            TextField(L10n.tr("Which AI app do you use?"), text: $typedName, prompt: Text(L10n.tr("Type its name")))
+                .textFieldStyle(.roundedBorder)
+                .labelsHidden()
+                .onSubmit(connectTyped)
+                .onChange(of: typedName) { setUp.clearMessage() }
+                .helperAnchor(.addBotPlanList)
+            if matchedPlan == .gemini {
+                Text(L10n.tr("Get the Gemini app, open it and log in with Google."))
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(L10n.tr("Open the download page")) { openLoginPage(.gemini) }.quietAction()
             }
-        }
-    }
-}
-
-// MARK: - Import recipe
-
-private struct ImportRecipePane: View {
-    let tester: RecipeTester
-    let enable: (ToolRecipe) -> Void
-    @State private var json = ""
-    @State private var imported: ToolRecipe?
-    @State private var problem: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(L10n.tr("Paste a recipe your agent printed. It's saved turned off until you enable it."))
-                .font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            TextEditor(text: $json)
-                .font(.system(.caption, design: .monospaced))
-                .frame(height: 84)
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(.separator))
-                .accessibilityLabel(L10n.tr("Recipe JSON"))
-            HStack {
-                if let problem { Text(problem).font(.caption).foregroundStyle(.orange) }
-                Spacer()
-                Button(L10n.tr("Import")) { importRecipe() }
-                    .disabled(json.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            if let message = setUp.message {
+                Text(message).font(.callout).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            if let imported, let current = ToolRecipeStore.shared.recipe(id: imported.id) {
-                RecipeCard(recipe: current, tester: tester, enable: enable)
+            if let note = session.stoppedMessage {
+                Text(note).font(.caption).foregroundStyle(.secondary)
             }
-        }
-    }
-
-    private func importRecipe() {
-        guard var recipe = ToolRecipeLibrary.decode(Data(json.utf8)) else {
-            problem = L10n.tr("This isn't a recipe. Check the JSON.")
-            return
-        }
-        let store = ToolRecipeStore.shared
-        if store.recipe(id: recipe.id) != nil || SubscriptionTool(recipeID: recipe.id) != nil || recipe.id.isEmpty
-            || recipe.id.contains("/") {
-            recipe.id = store.freeID(for: recipe.name)
-        }
-        recipe.enabled = false
-        if recipe.source == .builtIn { recipe.source = .manual }
-        do {
-            try store.save(recipe)
-            imported = recipe
-            problem = nil
-        } catch {
-            problem = L10n.tr("Couldn't save the recipe.")
-        }
-    }
-}
-
-// MARK: - Custom tool
-
-private struct CustomToolPane: View {
-    let tester: RecipeTester
-    let enable: (ToolRecipe) -> Void
-    @State private var name = ""
-    @State private var program = ""
-    @State private var arguments = "{prompt}"
-    @State private var input: ToolRecipe.Input = .argument
-    @State private var output: ToolRecipe.Output = .text
-    @State private var textField = ""
-    @State private var models = ""
-    /// A stable id for Test results while the form is edited.
-    @State private var draftID = "draft-\(UUID().uuidString)"
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Form {
-                TextField(L10n.tr("Name"), text: $name)
-                HStack {
-                    TextField(L10n.tr("Program"), text: $program, prompt: Text(verbatim: "/opt/homebrew/bin/tool"))
-                    Button(L10n.tr("Choose…")) { chooseProgram() }
-                }
-                LabeledContent(L10n.tr("Arguments")) {
-                    TextEditor(text: $arguments)
-                        .font(.system(.body, design: .monospaced))
-                        .frame(height: 64)
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(.separator))
-                        .accessibilityLabel(L10n.tr("Arguments, one per line"))
-                }
-                Text(L10n.tr("One per line. {prompt} is the question, {model} the model."))
+            if let plan = matchedPlan, PlanConnectDescription.make(for: plan).mayAskForMacPassword {
+                Text(L10n.tr("Your Mac may ask for its password."))
                     .font(.caption).foregroundStyle(.secondary)
-                Picker(L10n.tr("Question"), selection: $input) {
-                    Text(L10n.tr("As {prompt} argument")).tag(ToolRecipe.Input.argument)
-                    Text(L10n.tr("On standard input")).tag(ToolRecipe.Input.stdin)
-                }
-                Picker(L10n.tr("Answer"), selection: $output) {
-                    Text(L10n.tr("Plain text")).tag(ToolRecipe.Output.text)
-                    Text(L10n.tr("JSON lines")).tag(ToolRecipe.Output.jsonl)
-                }
-                if output == .jsonl {
-                    TextField(L10n.tr("Text field"), text: $textField, prompt: Text(verbatim: "delta.text"))
-                }
-                TextField(L10n.tr("Models"), text: $models, prompt: Text(L10n.tr("Optional, comma-separated")))
             }
-            .formStyle(.columns)
-
-            RecipeCard(recipe: draft, tester: tester, enable: enable, saveTitle: L10n.tr("Save & Enable"), showsHeader: false)
-        }
-    }
-
-    private var draft: ToolRecipe {
-        let args = arguments.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        let modelList = models.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        let trimmedName = name.trimmingCharacters(in: .whitespaces)
-        return ToolRecipe(id: trimmedName.isEmpty ? draftID : ToolRecipeStore.shared.freeID(for: trimmedName),
-                          name: trimmedName, program: program.trimmingCharacters(in: .whitespaces), arguments: args,
-                          input: input, output: output, textField: output == .jsonl ? textField : nil,
-                          models: modelList, enabled: false, source: .manual)
-    }
-
-    private func chooseProgram() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.treatsFilePackagesAsDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.directoryURL = URL(fileURLWithPath: "/opt/homebrew/bin")
-        if panel.runModal() == .OK, let url = panel.url { program = url.path }
-    }
-}
-
-// MARK: - Recipe card: what will run, Test, Enable
-
-private struct RecipeCard: View {
-    let recipe: ToolRecipe
-    let tester: RecipeTester
-    let enable: (ToolRecipe) -> Void
-    var saveTitle = L10n.tr("Enable")
-    var showsHeader = true
-
-    var body: some View {
-        let problems = RecipeValidation.problems(recipe)
-        VStack(alignment: .leading, spacing: 8) {
-            if showsHeader {
-                HStack {
-                    Text(recipe.name.isEmpty ? recipe.id : recipe.name).font(.body.weight(.semibold))
-                    Spacer()
-                    Button {
-                        try? ToolRecipeStore.shared.delete(id: recipe.id)
-                    } label: {
-                        Image(systemName: "trash")
-                    }
-                    .buttonStyle(.borderless)
-                    .help(L10n.tr("Delete Recipe"))
-                    .accessibilityLabel(L10n.tr("Delete Recipe"))
-                }
-            }
-            Text(L10n.tr("Will run:")).font(.caption).foregroundStyle(.secondary)
-            Text(verbatim: Self.commandLine(recipe))
-                .font(.system(.caption, design: .monospaced))
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(recipe.input == .stdin ? L10n.tr("The question goes in on standard input.")
-                                        : L10n.tr("The question goes in as one argument."))
-                .font(.caption).foregroundStyle(.secondary)
-            ForEach(problems, id: \.self) { problem in
-                Text(Self.message(problem)).font(.caption).foregroundStyle(.orange)
-            }
-            Text(L10n.tr("This program gets the text you ask about. Use tools you trust."))
-                .font(.caption).foregroundStyle(.secondary)
-            HStack(spacing: 8) {
-                testResult
+            HStack {
                 Spacer()
-                Button(L10n.tr("Test")) { tester.test(recipe) }
-                    .disabled(!problems.isEmpty || tester.results[recipe.id] == .running)
-                Button(saveTitle) { enable(recipe) }
-                    .disabled(!problems.isEmpty)
+                connectButton
             }
         }
-        .padding(12)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
     }
 
-    @ViewBuilder private var testResult: some View {
-        switch tester.results[recipe.id] {
-        case .running:
-            HStack(spacing: 6) {
+    private func connectTyped() {
+        guard hasText else { return }
+        if let plan = matchedPlan {
+            setUp.clearMessage()
+            session.choose(plan)
+            session.connect(plan)
+        } else {
+            setUp.start(name: trimmedName)
+        }
+    }
+
+    /// Plain secondary until something is typed, then the one prominent action.
+    @ViewBuilder
+    private var connectButton: some View {
+        if hasText {
+            Button(matchedPlan == nil ? L10n.tr("Set Up") : L10n.tr("Connect"), action: connectTyped)
+                .buttonStyle(.primaryAction)
+                .helperAnchor(.addBotConnect)
+        } else {
+            Button(L10n.tr("Connect")) {}
+                .buttonStyle(.bordered)
+                .disabled(true)
+                .helperAnchor(.addBotConnect)
+        }
+    }
+
+    private func progressBlock(message: String, fraction: Double?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let fraction { ProgressView(value: fraction) } else { ProgressView().controlSize(.small) }
+            Text(message).font(.callout)
+            if session.mayAskForPassword {
+                Text(L10n.tr("Your Mac may ask for its password.")).font(.caption).foregroundStyle(.secondary)
+            }
+            Button(L10n.tr("Stop")) { session.stop() }.quietAction()
+        }
+    }
+
+    private func waitingBlock(message: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text(L10n.tr("Asking \u{201C}Reply with OK\u{201D}…")).font(.caption).foregroundStyle(.secondary)
+                Text(message).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
-        case .replied(let text, let ok):
-            Label(ok ? L10n.tr("Works. It replied: %@", text) : L10n.tr("It replied: %@", text),
-                  systemImage: ok ? "checkmark.circle" : "questionmark.circle")
-                .font(.caption).lineLimit(2)
-        case .failed(let message):
-            Text(message).font(.caption).foregroundStyle(.orange).lineLimit(3)
-        case nil:
-            EmptyView()
+            HStack {
+                Button(session.selectedPlan == .gemini ? L10n.tr("Open the download page")
+                       : L10n.tr("Open the login page again")) { session.reopenLoginPage() }
+                    .quietAction()
+                Spacer()
+                Button(L10n.tr("Stop")) { session.stop() }.quietAction()
+            }
         }
     }
 
-    /// The program and arguments as the user would read them; arguments with spaces (or empty) in quotes.
-    static func commandLine(_ recipe: ToolRecipe) -> String {
-        ([recipe.program.isEmpty ? "?" : recipe.program] + recipe.arguments.map { arg in
-            arg.isEmpty || arg.contains(" ") ? "\u{201C}\(arg)\u{201D}" : arg
-        }).joined(separator: " ")
+    private func connectedBlock(_ plan: AIPlan) -> some View {
+        Label(L10n.tr("%@ is connected.", plan.displayName), systemImage: "checkmark.circle")
+            .font(.callout)
     }
 
-    static func message(_ problem: RecipeProblem) -> String {
-        switch problem {
-        case .noName: L10n.tr("Give it a name.")
-        case .programMissing: L10n.tr("Program not found. Use its full path.")
-        case .programNotExecutable: L10n.tr("That file isn't a program that can run.")
-        case .promptNotUsed: L10n.tr("Add {prompt} to the arguments, or send the question on standard input.")
-        case .noTextField: L10n.tr("Name the field that holds the answer text.")
+    private func failedBlock(message: String, chooseAnotherWay: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(message, systemImage: "exclamationmark.triangle")
+                .font(.callout).foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button(L10n.tr("Try Again")) { session.retry() }.buttonStyle(.primaryAction)
+                if chooseAnotherWay {
+                    // Back to naming an app; an unknown one is set up by Glossar itself.
+                    Button(L10n.tr("Choose another way")) {
+                        session.reset()
+                        typedName = ""
+                    }.quietAction()
+                }
+            }
+        }
+    }
+
+    private func openLoginPage(_ plan: AIPlan) {
+        if let url = PlanConnectDescription.make(for: plan).loginPage { openURL(url) }
+    }
+
+    /// Use on a bot Set Up just found: saved and approved now (not before), under an id no other bot has.
+    private func useNewBot(_ found: ToolRecipe) {
+        var recipe = found
+        if !LaunchOptions.isDemo {
+            let store = ToolRecipeStore.shared
+            // Never overwrite another bot: give this one a free id ("grok", "grok-2", …).
+            let base = recipe.id
+            var n = 2
+            while store.recipe(id: recipe.id) != nil { recipe.id = "\(base)-\(n)"; n += 1 }
+            do { try store.save(recipe) } catch {
+                saveProblem = L10n.tr("Glossar couldn't save it. Click Set Up to try again.")
+                return
+            }
+        }
+        onEnabled(recipe)
+        dismiss()
+    }
+
+    /// What the guide should talk about (U32).
+    private var guideState: AddBotGuideState {
+        switch setUp.phase {
+        case .looking(let name), .trying(let name): return .settingUp(name)
+        case .works(let recipe): return .works(recipe.name)
+        case .noWay(let name): return .noWay(name)
+        case .idle: return hasText && matchedPlan == nil ? .typedNew(trimmedName) : .none
+        }
+    }
+
+    // MARK: 3. Set Up an app Glossar doesn't know
+
+    @ViewBuilder
+    private var setUpBlock: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let saveProblem { Text(saveProblem).font(.caption).foregroundStyle(.orange) }
+            switch setUp.phase {
+            case .looking(let name), .trying(let name):
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(setUp.isTrying ? L10n.tr("Trying %@…", name) : L10n.tr("Looking for %@ on this Mac…", name))
+                        .font(.callout)
+                }
+                HStack { Button(L10n.tr("Stop")) { setUp.stop() }.quietAction().helperAnchor(.addBotConnect); Spacer() }
+            case .works(let recipe):
+                ActionBlock(message: L10n.tr("%@ works.", recipe.name), systemImage: "checkmark.circle") {
+                    Button(L10n.tr("Use")) { useNewBot(recipe) }.buttonStyle(.primaryAction)
+                        .helperAnchor(.addBotConnect)
+                }
+            case .noWay(let name):
+                Label(L10n.tr("%@ is on this Mac, but Glossar couldn't talk to it.", name),
+                      systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button(L10n.tr("Try Again")) { setUp.start(name: name) }.buttonStyle(.primaryAction)
+                        .helperAnchor(.addBotConnect)
+                    Spacer()
+                }
+            case .idle:
+                EmptyView()
+            }
         }
     }
 }
 
-// MARK: - Test runs
+// MARK: - Set Up run
 
-/// Runs "Reply with OK" through the same runner the sidebar uses. One test per recipe at a time.
+/// One "Set Up" run for an app Glossar doesn't know: finds its program, tries the usual ways (`NewBotProbe`), saves
+/// the one that works as an approved custom recipe. In --demo nothing real runs and nothing is saved (C20).
 @MainActor @Observable
-final class RecipeTester {
-    enum Result: Equatable {
-        case running
-        case replied(String, ok: Bool)
-        case failed(String)
+final class NewBotSetUp {
+    enum Phase: Equatable {
+        case idle, looking(String), trying(String), works(ToolRecipe), noWay(String)
     }
 
-    var results: [String: Result] = [:]
-    @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
+    private(set) var phase: Phase = .idle
+    /// Shown under the name field: "Install X first…" or the save problem.
+    private(set) var message: String?
+    @ObservationIgnored private var task: Task<Void, Never>?
 
-    func test(_ recipe: ToolRecipe) {
-        tasks[recipe.id]?.cancel()
-        results[recipe.id] = .running
-        tasks[recipe.id] = Task { [weak self] in
-            var reply = ""
-            do {
-                let provider = try ToolRecipeRunner.testProvider(recipe: recipe, model: "")
-                for try await event in provider.stream(ToolRecipeRunner.testRequest) {
-                    if case .text(let text) = event { reply += text }
-                    if reply.count > 300 { break }
-                }
-                let trimmed = reply.trimmingCharacters(in: .whitespacesAndNewlines)
-                self?.results[recipe.id] = trimmed.isEmpty
-                    ? .failed(L10n.tr("It ran but sent no answer. Check the output settings."))
-                    : .replied("\u{201C}\(String(trimmed.prefix(80)))\u{201D}", ok: trimmed.localizedCaseInsensitiveContains("ok"))
-            } catch is CancellationError {
-                self?.results[recipe.id] = nil
-            } catch let error as ReaderError {
-                self?.results[recipe.id] = .failed(error.localizedMessage)
-            } catch {
-                self?.results[recipe.id] = .failed(error.localizedDescription)
-            }
+    var isIdle: Bool { phase == .idle }
+    var isTrying: Bool { if case .trying = phase { true } else { false } }
+
+    func clearMessage() { message = nil }
+
+    func start(name: String) {
+        task?.cancel()
+        message = nil
+        phase = .looking(name)
+        task = Task { [weak self] in
+            if LaunchOptions.isDemo { await self?.demo(name) } else { await self?.live(name) }
         }
     }
 
-    func cancelAll() {
-        tasks.values.forEach { $0.cancel() }
-        tasks.removeAll()
+    func stop() {
+        task?.cancel()
+        task = nil
+        if case .looking = phase { phase = .idle } else if case .trying = phase { phase = .idle }
+    }
+
+    private func live(_ name: String) async {
+        let outcome = await NewBotProbe.run(
+            name: name,
+            didFind: { await MainActor.run { [weak self] in
+                if let self, case .looking = self.phase { self.phase = .trying(name) }
+            } },
+            runner: NewBotProbe.liveRunner())
+        guard !Task.isCancelled else { return }
+        switch outcome {
+        case .notFound:
+            message = L10n.tr("Install %@ first, then click Set Up again.", name)
+            phase = .idle
+        case .noWay:
+            phase = .noWay(name)
+        case .works(let recipe):
+            phase = .works(recipe)   // saved (and approved) only when the user clicks Use
+        }
+    }
+
+    private func demo(_ name: String) async {
+        try? await Task.sleep(for: .milliseconds(600))
+        guard !Task.isCancelled else { return }
+        phase = .trying(name)
+        try? await Task.sleep(for: .milliseconds(900))
+        guard !Task.isCancelled else { return }
+        phase = .works(ToolRecipe(id: RecipeValidation.makeID(from: name), name: name, program: "/opt/homebrew/bin/demo",
+                                  arguments: ["-p", "{prompt}"], enabled: true, source: .manual))
+    }
+}
+
+// MARK: - Typed app name → plan
+
+/// Recognises what the user typed (case, spaces and punctuation ignored). Anything else is not a known app.
+enum PlanNameMatcher {
+    static func plan(for typed: String) -> AIPlan? {
+        let key = String(typed.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+        switch key {
+        case "chatgpt", "openai", "codex": return .chatGPT
+        case "claude", "claudecode", "anthropic": return .claude
+        case "gemini", "google", "antigravity", "agy": return .gemini
+        default: return nil
+        }
     }
 }

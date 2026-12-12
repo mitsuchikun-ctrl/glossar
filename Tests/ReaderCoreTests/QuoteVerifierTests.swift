@@ -104,8 +104,8 @@ struct FakeSource: QuoteTextSource {
     @Test(arguments: [true, false])
     func demoQuotesVerifyAgainstSamplePDF(chinese: Bool) async throws {
         let index = DocumentTextIndex(url: sample)
-        try #require(await index.pageCount == 1)
-        let cases: [(RequestKind, String?)] = [(.explain, "1,187 GWh"), (.explain, "20% less"), (.explain, "702 GWh"), (.ask, nil)]
+        try #require(await index.pageCount == 2)
+        let cases: [(RequestKind, String?)] = [(.explain, "seven to nine hours"), (.explain, "Deep sleep"), (.explain, "深度睡眠"), (.ask, nil)]
         for (kind, quote) in cases {
             let raw = DemoProvider.answer(for: request(kind, quote: quote, chinese: chinese))
             let parsed = AnswerParser.parse(raw, isComplete: true)
@@ -124,13 +124,13 @@ struct FakeSource: QuoteTextSource {
     }
 
     @Test func translateDemoIsOnlyTheTranslation() {
-        let raw = DemoProvider.answer(for: request(.translate, quote: "reached 1,187 GWh in 2025", chinese: true))
+        let raw = DemoProvider.answer(for: request(.translate, quote: "about seven to nine hours of sleep each night", chinese: true))
         #expect(!raw.contains("[[") && !raw.contains("<memory>"))
     }
 
     @Test func thinkingPhase() {
-        let ask = DemoProvider.thinking(for: request(.ask, quote: nil, question: "what is LFP?", chinese: false))
-        let long = DemoProvider.thinking(for: request(.ask, quote: nil, question: "/think what is LFP?", chinese: false))
+        let ask = DemoProvider.thinking(for: request(.ask, quote: nil, question: "what is REM?", chinese: false))
+        let long = DemoProvider.thinking(for: request(.ask, quote: nil, question: "/think what is REM?", chinese: false))
         #expect(!ask.pieces.isEmpty && long.pieces.count > ask.pieces.count)
         #expect(DemoProvider.thinking(for: request(.translate, quote: "x", chinese: false)).pieces.isEmpty)
     }

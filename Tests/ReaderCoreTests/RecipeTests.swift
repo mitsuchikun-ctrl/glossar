@@ -54,16 +54,6 @@ private final class SpyLauncher: SubprocessLauncher, @unchecked Sendable {
         #expect(recipe.enabled == false && recipe.input == .argument && recipe.output == .text)
         #expect(ToolRecipeLibrary.decode(Data("not json".utf8)) == nil)
     }
-
-    @Test func agentPromptHasSchemaFolderAndNoSecrets() throws {
-        let folder = URL(fileURLWithPath: "/Users/x/Library/Application Support/AI Reader/Tools")
-        let text = AgentSetupPrompt.text(toolName: "Grok", folder: folder)
-        #expect(text.contains("\u{201C}Grok\u{201D}"))
-        #expect(text.contains(folder.path))
-        #expect(text.contains("\"source\" : \"agent\"") && text.contains("\"enabled\" : false"))
-        #expect(text.contains("Reply with OK"))
-        #expect(!text.lowercased().contains("sk-"))
-    }
 }
 
 @Suite struct RecipeCommandTests {

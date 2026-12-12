@@ -18,8 +18,44 @@ struct SettingsView: View {
                 .tag(Tab.general)
         }
         // The first-launch card and "Open Settings…" links go straight to Model.
-        .onAppear { if settings.requestedConnection != nil { tab = .model } }
+        .onAppear {
+            if settings.requestedConnection != nil { tab = .model }
+            HelperModel.shared.notify(.settingsOpened)
+        }
         .onChange(of: settings.requestedConnection) { _, wanted in if wanted != nil { tab = .model } }
+        .background(WindowCloseWatcher { HelperModel.shared.notify(.settingsClosed) })
+    }
+}
+
+/// Calls `onClose` when the window that holds this view closes (not when a sheet on it does).
+private struct WindowCloseWatcher: NSViewRepresentable {
+    let onClose: @MainActor () -> Void
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.onClose = onClose
+        let window = view.window
+        DispatchQueue.main.async { coordinator.watch(window) }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    @MainActor final class Coordinator {
+        var onClose: @MainActor () -> Void = {}
+        private var window: NSWindow?
+        private var observer: (any NSObjectProtocol)?
+
+        func watch(_ new: NSWindow?) {
+            guard let new, new !== window else { return }
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            window = new
+            observer = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: new,
+                                                              queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.onClose() }
+            }
+        }
     }
 }
 
@@ -35,12 +71,13 @@ struct ModelSettingsView: View {
     @State private var pickedService: ProviderKind?
     @State private var serverDraft = SettingsStore.shared.customServer
     @State private var showAddBot = false
+    @State private var mac: MacCapability?
     @FocusState private var urlFocused: Bool
     @FocusState private var serverFocused: Bool
     @FocusState private var connectionFocused: Bool
     @Environment(\.openURL) private var openURL
 
-    private static let contentHeight: CGFloat = 340
+    private static let contentHeight: CGFloat = 430
 
     private var isActive: Bool { settings.provider.connectionType == section }
 
@@ -52,13 +89,19 @@ struct ModelSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Picker(L10n.tr("Connect with"), selection: $section) {
+                Button(L10n.tr("Restart AI Setup Guide")) { HelperModel.shared.startSetUpAI() }
+                    .helperAnchor(.settingsSetUpAI)
+                Picker(L10n.tr("Connect with"), selection: Binding(get: { section }, set: { new in
+                    section = new
+                    HelperModel.shared.notify(.connectChoiceShown)
+                })) {
                     Text(segmentLabel(L10n.tr("API"), .api)).tag(ConnectionType.api)
                     Text(segmentLabel(L10n.tr("AI Bot"), .aiBot)).tag(ConnectionType.aiBot)
                     Text(segmentLabel(L10n.tr("Local model"), .local)).tag(ConnectionType.local)
                 }
                 .pickerStyle(.segmented)
                 .focused($connectionFocused)
+                .helperAnchor(.settingsConnectWith)
             }
             switch section {
             case .api: apiSection
@@ -73,7 +116,14 @@ struct ModelSettingsView: View {
         .frame(width: 480, height: Self.contentHeight, alignment: .top)
         .task(id: settings.provider) { await settings.loadModels() }
         .task(id: section) { if section != .api { await detector.refresh() } }
-        .sheet(isPresented: $showAddBot) {
+        .task(id: section) {
+            if section == .local, mac == nil { mac = await Task.detached { MacCapability.current() }.value }
+        }
+        .task {
+            await bots.reload()
+            settings.migrateEnabledCustomBots(bots.bots)
+        }
+        .sheet(isPresented: $showAddBot, onDismiss: { Task { await detector.refresh() } }) {
             AddBotSheet(onEnabled: { recipe in
                 showAddBot = false
                 Task {
@@ -89,6 +139,10 @@ struct ModelSettingsView: View {
         }
         .onChange(of: settings.requestedConnection) { _, _ in openRequestedSection() }
         .onChange(of: settings.provider) { _, new in section = new.connectionType }
+        // A model chosen for a local app counts as "AI connected" for the setup guide.
+        .onChange(of: settings.currentModel) { _, model in
+            if section == .local, isActive, !model.isEmpty, settings.isConfigured { HelperModel.shared.notify(.aiConnected) }
+        }
     }
 
     /// A section asked for (first-launch card) wins; otherwise show the connection in use.
@@ -130,7 +184,7 @@ struct ModelSettingsView: View {
             }
             if let kind = shownService, let url = kind.preset.keyPageURL {
                 Button(L10n.tr("Get API key \u{2197}")) { openURL(url) }
-                    .actionLink()
+                    .quietAction()
             }
             if isActive && (settings.keySaved || settings.provider == .custom) {
                 modelRow
@@ -152,6 +206,7 @@ struct ModelSettingsView: View {
                         prompt: Text(isActive && settings.keySaved ? L10n.tr("Saved in Keychain")
                                      : (settings.provider == .custom ? L10n.tr("Optional") : L10n.tr("Paste your key"))))
                 .textFieldStyle(.roundedBorder)
+                .helperAnchor(.settingsAPIKey)
                 .onSubmit(saveKey)
                 .onChange(of: keyDraft) { _, _ in pickedService = nil }
             if !keyDraft.isEmpty {
@@ -215,8 +270,10 @@ struct ModelSettingsView: View {
     @ViewBuilder
     private var botSection: some View {
         Section {
-            ForEach(bots.bots) { recipe in botRow(recipe) }
-            Button(L10n.tr("Add a bot\u{2026}")) { showAddBot = true }
+            // Only the bots this user added (Stage 7); what is found on this Mac is offered inside Add AI Bot.
+            ForEach(settings.shownBots(bots.bots)) { recipe in botRow(recipe) }
+            Button(L10n.tr("Add AI Bot")) { showAddBot = true }
+                .helperAnchor(.settingsAddAIBot)
         }
         if isActive {
             Section {
@@ -224,6 +281,7 @@ struct ModelSettingsView: View {
                     Text(L10n.tr("Automatic")).tag("")
                     ForEach(botModels, id: \.self) { Text($0).tag($0) }
                 }
+                .helperAnchor(.settingsBotModel)
                 if case .toolMissing = settings.status { statusRow }
             }
         }
@@ -249,14 +307,21 @@ struct ModelSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                BotTestResult(recipeID: recipe.id)
             }
             Spacer()
+            if status == .ready {
+                BotTestControl(recipe: recipe, model: using ? settings.currentModel : "")
+            }
             if using {
                 Image(systemName: "checkmark")
                     .foregroundStyle(.tint)
                     .accessibilityLabel(L10n.tr("In use"))
-            } else if status == .ready {
-                Button(L10n.tr("Use")) { settings.useBot(recipe) }.controlSize(.small)
+            } else {
+                if status == .ready {
+                    Button(L10n.tr("Use")) { settings.useBot(recipe) }.controlSize(.small)
+                }
+                Button(L10n.tr("Remove")) { settings.removeBot(recipe.id) }.controlSize(.small)
             }
         }
         .accessibilityElement(children: .combine)
@@ -277,6 +342,14 @@ struct ModelSettingsView: View {
     @ViewBuilder
     private var localSection: some View {
         Section {
+            macCheckCard
+            if showsGetLMStudio {
+                ActionBlock(message: L10n.tr("You need a free app called LM Studio.")) {
+                    Button(L10n.tr("Get LM Studio")) { openURL(Self.lmStudioPage) }
+                        .buttonStyle(.primaryAction)
+                        .helperAnchor(.settingsGetLMStudio)
+                }
+            }
             let shown = detector.locals.filter { $0.state != .notRunning }
             if !detector.hasChecked {
                 ProgressView().controlSize(.small)
@@ -292,6 +365,7 @@ struct ModelSettingsView: View {
             }
             if isActive {
                 modelRow
+                    .helperAnchor(.settingsLocalModel)
                 statusRow
                 if settings.provider == .ollama {
                     // Ollama's default context is short; a long "Characters sent" is cut off silently.
@@ -304,6 +378,47 @@ struct ModelSettingsView: View {
         }
         if isActive {
             Section { serverRow }
+        }
+    }
+
+    private static let lmStudioPage = URL(string: "https://lmstudio.ai")!
+
+    /// Offered while no local app is running and LM Studio isn't installed, on a Mac that can run AI itself.
+    private var showsGetLMStudio: Bool {
+        guard detector.hasChecked, detector.locals.allSatisfy({ $0.state == .notRunning }) else { return false }
+        if let mac, LocalModelAdvice.advise(for: mac).tier == .tooSlow { return false }
+        let bundleID = ProviderCatalog.localAppBundleID(for: .lmStudio)
+        return bundleID.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) } == nil
+    }
+
+    /// "Is this Mac strong enough?" in plain words, from the chip, memory and free space.
+    @ViewBuilder
+    private var macCheckCard: some View {
+        if let mac {
+            let advice = LocalModelAdvice.advise(for: mac)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Self.verdict(advice.tier)).font(.callout)
+                if advice.tier != .tooSlow {
+                    Text(L10n.tr("Download a model of about %@.", advice.suggestedSize))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if advice.diskIsShort {
+                    Text(L10n.tr("You need about %d GB of free space.", advice.diskNeededGB))
+                        .font(.caption).foregroundStyle(.orange)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .helperAnchor(.settingsLocalCheck)
+        }
+    }
+
+    private static func verdict(_ tier: LocalModelAdvice.Tier) -> String {
+        switch tier {
+        case .tooSlow: L10n.tr("This Mac may be too slow for this.")
+        case .small: L10n.tr("This Mac is strong enough for small AI.")
+        case .good: L10n.tr("This Mac is strong enough.")
+        case .great: L10n.tr("This Mac is very strong. Big AI runs well.")
         }
     }
 
@@ -331,13 +446,13 @@ struct ModelSettingsView: View {
                         .foregroundStyle(.tint)
                         .accessibilityLabel(L10n.tr("In use"))
                 } else {
-                    Button(L10n.tr("Use")) { settings.useLocal(found.kind, model: model) }.controlSize(.small)
+                    Button(L10n.tr("Use")) { settings.useLocal(found.kind, model: model) }.quietAction()
                 }
             }
             .accessibilityElement(children: .combine)
         case .serverOff:
             Text(found.kind == .lmStudio
-                 ? L10n.tr("LM Studio is open, but its server is off. Turn it on in LM Studio's Developer tab.")
+                 ? L10n.tr("LM Studio is open, but its server is off. In LM Studio, turn on Local Server.")
                  : L10n.tr("%@ is open, but its server is off. Start the server there.", found.kind.displayName))
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -364,7 +479,7 @@ struct ModelSettingsView: View {
                ModelTraits.thinks(settings.currentModel),
                let alt = settings.models.first(where: { $0 != settings.currentModel && ModelTraits.seenWithoutThinking($0) }) {
                 Button(L10n.tr("Use %@", alt)) { settings.currentModel = alt }
-                    .actionLink()
+                    .quietAction()
             }
         }
     }
@@ -460,6 +575,12 @@ struct GeneralSettingsView: View {
             ObsidianVaultRow()
             aboutYou
             Section {
+                Button(L10n.tr("Restart User Guide")) { HelperModel.shared.startReadingTour() }
+                    .helperAnchor(.settingsStartHelper)
+            }
+            // S7 hook (Step 0): W4 owns UpdateRow; keep this line.
+            Section { UpdateRow() }
+            Section {
                 budgetField(L10n.tr("Characters sent (online models)"), value: $settings.claudeBudget)
                 budgetField(L10n.tr("Characters sent (local models)"), value: $settings.localBudget)
             } header: {
@@ -481,8 +602,8 @@ struct GeneralSettingsView: View {
                     Text(Self.levelName(level)).tag(level)
                 }
             }
-            TextField(L10n.tr("Field"), text: $settings.profile.field, prompt: Text(L10n.tr("e.g. battery industry analyst")))
-            TextField(L10n.tr("Interests"), text: $settings.profile.interests, prompt: Text(L10n.tr("e.g. EV supply chain, policy")))
+            TextField(L10n.tr("Field"), text: $settings.profile.field, prompt: Text(L10n.tr("e.g. student, teacher, engineer")))
+            TextField(L10n.tr("Interests"), text: $settings.profile.interests, prompt: Text(L10n.tr("e.g. history, health, technology")))
         } header: {
             Text(L10n.tr("About You"))
         }

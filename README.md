@@ -18,21 +18,22 @@ It opens documents the way Preview does: light, fast and out of the way. When yo
 - **Notes.** Save useful answers to a Markdown notes file for each document, with links back to the page.
 - **Share.** Export notes through the Share button: save as Markdown, save to an Obsidian vault, or copy for Feishu, Word or other apps.
 - **More than PDF.** Opens PDF, Word (.docx), EPUB and web pages (Share → Glossar from Safari).
+- **Guided setup.** A friendly guide floats over Settings and points at each click to set up your AI, and a short tour shows how to select, quote and ask. Restart either one any time.
 - **Answers in your language.** Answers follow your Mac's language, or choose 中文 or English in Settings.
 - **Page thumbnails, tabs, search,** and English and Simplified Chinese interfaces.
 
 ## AI models
 
-Choose one in Settings → Model:
+Choose one in Settings → Model (or click **Restart AI Setup Guide** and follow the guide):
 
 - **API:** Claude or any OpenAI-compatible service, with your own API key.
-- **AI Bot:** use an AI subscription through a command-line tool already installed on your Mac.
-- **Local model:** LM Studio or Ollama on your own Mac or local network. Nothing leaves your network.
+- **AI Bot:** use an AI app you already have on your Mac (for example Claude Code, Codex or Gemini). Glossar lists the ones it finds; for any other app, type its name and click **Set Up**.
+- **Local model:** LM Studio or Ollama on your own Mac or local network. Nothing leaves your network. Glossar tells you whether your Mac is strong enough.
 
 ## Privacy
 
 - API keys are stored in the macOS Keychain.
-- Glossar only connects to the model service you choose. There are no accounts, analytics or tracking.
+- Glossar only connects to the model service you choose, and to GitHub only when you click **Check for Updates**. There are no accounts, analytics or tracking.
 - Notes are plain Markdown files in `~/Documents/Glossar Notes`.
 
 ## Install
@@ -70,4 +71,4 @@ Glossar is free software: you can redistribute it and/or modify it under the ter
 
 ## Status
 
-Latest version: 0.2. Feedback and bug reports are welcome in [Issues](../../issues).
+Latest version: 0.3. Feedback and bug reports are welcome in [Issues](../../issues).

@@ -108,37 +108,37 @@ public struct DemoProvider: ModelProvider {
         if !request.images.isEmpty, request.kind != .translate { return boxAnswer(for: request, chinese: chinese) }
         switch request.kind {
         case .translate:
-            if quote.contains("1,187 GWh") {
-                return "2025年，全球电动汽车电池装车量达到 1,187 GWh，同比增长 31%。中国约占总量的 62%，其次是欧洲（17%）和北美（11%）。磷酸铁锂（LFP）电池目前为一半以上的新电池包提供动力。"
+            if quote.contains("seven to nine hours") {
+                return "睡眠不只是休息。我们睡觉时，大脑仍在工作：它会整理一天的经历，强化一部分记忆，并让另一些记忆淡去。多数成年人每晚需要大约七到九小时的睡眠。"
             }
-            if quote.contains("20% less") {
-                return "磷酸铁锂（LFP）电芯每千瓦时的成本比镍钴锰（NCM）电芯低约 20%，但每公斤储存的能量更少。因此，汽车制造商将 NCM 保留给长续航车型，并将大众市场车型转向 LFP。钠离子电池在装车量中仍不足 1%。"
+            if quote.contains("Deep sleep") {
+                return "睡眠会以大约 90 分钟为一个周期，依次经历浅睡眠、深度睡眠和快速眼动（REM）睡眠。深度睡眠与事实和事件的存储有关，而 REM 睡眠与情绪记忆以及观点之间的新联系有关。复习材料后再睡觉，通常比熬夜学习效果更好。"
             }
-            if quote.contains("702 GWh") {
-                return "In 2025, China's power-battery installations reached 702 GWh, up 38% year on year. Lithium iron phosphate batteries made up 81% of installations and ternary (NCM/NCA) batteries 19%. CATL and BYD together held about 67% of the market, and industry concentration kept rising."
+            if quote.contains("深度睡眠") {
+                return "Sleep is not just rest. Deep sleep helps consolidate memories of facts and events, while REM sleep is linked to emotional memory and creative association. Most adults need seven to nine hours of sleep a night, and a regular routine helps more than an occasional lie-in."
             }
             return chinese ? "（演示）这是示例译文。选中示例 PDF 里的段落可以看到完整的演示翻译。"
                            : "(Demo) This is a sample translation. Select a paragraph in the sample PDF to see a full demo translation."
         case .explain:
-            if quote.contains("20% less") {
+            if quote.contains("Deep sleep") {
                 return chinese
-                    ? "**简单说**：LFP 电池更便宜但更“重”，NCM 更贵但续航更长，所以车企按车型定位来选。\n\n文中写道 [[p.1: Lithium iron phosphate (LFP) cells cost about 20% less per kilowatt-hour than nickel-cobalt-manganese (NCM) cells]]，但每公斤储存的能量更少。钠离子电池占比仍不到 1%。\n\n<memory>\n- [p.1] LFP 每 kWh 成本比 NCM 低约 20%，但能量密度更低\n- [p.1] 钠离子电池装车量占比不到 1%\n</memory>"
-                    : "**In short:** LFP cells are cheaper but heavier for the same energy; NCM costs more and goes further, so carmakers pick by model.\n\nThe report says [[p.1: Lithium iron phosphate (LFP) cells cost about 20% less per kilowatt-hour than nickel-cobalt-manganese (NCM) cells]], but they store less energy per kilogram. Sodium-ion is still under 1% of installations.\n\n<memory>\n- [p.1] LFP costs about 20% less per kWh than NCM but has lower energy density\n- [p.1] Sodium-ion is under 1% of installations\n</memory>"
+                    ? "**简单说**：深度睡眠帮你记住事实和事件，REM 睡眠帮你记住情绪、联想新想法，所以两种都需要。\n\n文中写道 [[p.1: Deep sleep is linked to the storage of facts and events]]，而 REM 睡眠与情绪记忆有关。复习后再睡觉，通常比熬夜更有效。\n\n<memory>\n- [p.1] 深度睡眠与事实和事件的存储有关\n- [p.1] REM 睡眠与情绪记忆和新联想有关\n</memory>"
+                    : "**In short:** deep sleep helps you keep facts and events, and REM sleep helps with emotions and new connections, so you need both.\n\nThe text says [[p.1: Deep sleep is linked to the storage of facts and events]], while REM sleep is linked to emotional memory. Reviewing and then sleeping usually beats staying up to study.\n\n<memory>\n- [p.1] Deep sleep is linked to storing facts and events\n- [p.1] REM sleep is linked to emotional memory and new connections\n</memory>"
             }
-            if quote.contains("702 GWh") {
+            if quote.contains("深度睡眠") {
                 return chinese
-                    ? "**简单说**：这是 2025 年中国动力电池装车量，以及按技术路线和企业的拆分。\n\n报告给出 [[第1页：磷酸铁锂电池占装车量的 81%，三元电池占 19%]]，也就是说磷酸铁锂已是绝对主流。\n\n<memory>\n- [p.1] 2025 年中国动力电池装车量 702 GWh，同比 +38%\n- [p.1] 磷酸铁锂占 81%，三元占 19%\n</memory>"
-                    : "**In short:** China's 2025 power-battery installations, split by chemistry and by maker.\n\nThe report states [[p.1: 磷酸铁锂电池占装车量的 81%，三元电池占 19%]]: LFP is now the clear mainstream.\n\n<memory>\n- [p.1] China 2025 power-battery installations: 702 GWh, +38% YoY\n- [p.1] LFP 81%, ternary 19%\n</memory>"
+                    ? "**简单说**：这段话说明深度睡眠和快速眼动睡眠各自帮助哪类记忆，并建议作息规律。\n\n文中写道 [[第2页：深度睡眠有助于巩固事实和事件的记忆]]，也就是说睡够深度睡眠，白天学到的内容才容易记住。\n\n<memory>\n- [p.2] 深度睡眠有助于巩固事实和事件的记忆\n- [p.2] 规律的作息比偶尔补觉更有帮助\n</memory>"
+                    : "**In short:** the paragraph says which kind of sleep helps which kind of memory, and that a regular routine matters.\n\nThe text states [[p.2: 深度睡眠有助于巩固事实和事件的记忆]]: enough deep sleep makes what you learned in the day easier to keep.\n\n<memory>\n- [p.2] Deep sleep helps consolidate memories of facts and events\n- [p.2] A regular routine helps more than an occasional lie-in\n</memory>"
             }
             return chinese
-                ? "**简单说**：这段话给出 2025 年全球电动汽车电池的年度总量，并拆分各地区的占比。\n\n原文是 [[p.1: Global electric-vehicle battery installations reached 1,187 GWh in 2025, up 31% from the year before.]] 其中中国约占 62%。\n\n**文中涉及的概念**\n- **GWh**：电池装车量的常用单位，1 GWh = 100 万 kWh。\n- **同比**：与上一年同期相比的变化。\n- **LFP / NCM**：两种主流电池化学体系，见第 2 节。\n\n<memory>\n- [p.1] 2025 年全球电动车电池装车量 1,187 GWh，同比 +31%\n- [p.1] 地区占比：中国 62%，欧洲 17%，北美 11%\n</memory>"
-                : "**In short:** the passage gives the yearly total of EV battery installations and splits it by region.\n\nThe source sentence is [[p.1: Global electric-vehicle battery installations reached 1,187 GWh in 2025, up 31% from the year before.]] China is about 62% of it.\n\n**Terms it relies on**\n- **GWh:** the usual unit for battery installations; 1 GWh = one million kWh.\n- **YoY:** change versus the same period a year earlier.\n- **LFP / NCM:** the two mainstream chemistries, see section 2.\n\n<memory>\n- [p.1] 2025 global EV battery installations: 1,187 GWh, +31% YoY\n- [p.1] Regional share: China 62%, Europe 17%, North America 11%\n</memory>"
+                ? "**简单说**：这段话说明睡眠不只是休息，大脑在睡觉时会整理白天的记忆，并给出成年人的建议睡眠时间。\n\n原文是 [[p.1: Most adults need about seven to nine hours of sleep each night.]] 在此期间，大脑会强化一些记忆，让另一些淡去。\n\n**文中涉及的概念**\n- **REM 睡眠**：快速眼动睡眠，梦多发生在这一阶段。\n- **深度睡眠**：睡得最沉的阶段，身体和大脑得到恢复。\n- **记忆巩固**：把新学到的内容变成长期记忆的过程，见第 2 节。\n\n<memory>\n- [p.1] 成年人每晚大约需要 7 到 9 小时睡眠\n- [p.1] 睡觉时大脑会强化一些记忆，让另一些淡去\n</memory>"
+                : "**In short:** the passage says sleep is more than rest: the brain sorts the day's memories while you sleep, and it gives the usual amount adults need.\n\nThe source sentence is [[p.1: Most adults need about seven to nine hours of sleep each night.]] During that time the brain strengthens some memories and lets others fade.\n\n**Terms it relies on**\n- **REM sleep:** rapid-eye-movement sleep, when most dreaming happens.\n- **Deep sleep:** the heaviest stage of sleep, when the body and brain recover.\n- **Memory consolidation:** turning new learning into lasting memory, see section 2.\n\n<memory>\n- [p.1] Adults need about 7 to 9 hours of sleep a night\n- [p.1] During sleep the brain strengthens some memories and lets others fade\n</memory>"
         case .ask:
             if let picture = pictureAnswer(question: request.question, chinese: chinese) { return picture }
             // One correct quote and one deliberately wrong one (it is not in the sample PDF), to show the honesty check.
             return chinese
-                ? "（演示）示例报告说 [[p.1: Lithium iron phosphate (LFP) chemistry now powers more than half of all new battery packs.]]，所以 LFP 是主流。\n\n另一句 [[p.1: Sodium-ion cells overtook LFP in 2025.]] 是演示故意写错的引用，文件里没有这句话，所以它没有链接。\n\n连接真实模型后，回答会结合文档的标题、目录和选中文字附近的内容。\n\n<memory>\n- [p.1] LFP 占新电池包的一半以上\n- 用户在问 LFP 和钠离子电池的关系\n</memory>"
-                : "(Demo) The sample report says [[p.1: Lithium iron phosphate (LFP) chemistry now powers more than half of all new battery packs.]], so LFP is the mainstream.\n\nThe other sentence, [[p.1: Sodium-ion cells overtook LFP in 2025.]], is a deliberately wrong quote: the file doesn't say it, so it has no link.\n\nWith a real model connected, the answer uses the document's title, outline and the text around your selection.\n\n<memory>\n- [p.1] LFP powers more than half of new battery packs\n- The user is asking how LFP relates to sodium-ion\n</memory>"
+                ? "（演示）示例文章说 [[p.1: While we sleep, the brain keeps working]]，所以睡眠对记忆很重要。\n\n另一句 [[p.1: Dreams are the only time memories are stored.]] 是演示故意写错的引用，文件里没有这句话，所以它没有链接。\n\n连接真实模型后，回答会结合文档的标题、目录和选中文字附近的内容。\n\n<memory>\n- [p.1] 睡觉时大脑仍在工作\n- 用户在问做梦和记忆的关系\n</memory>"
+                : "(Demo) The sample text says [[p.1: While we sleep, the brain keeps working]], so sleep matters for memory.\n\nThe other sentence, [[p.1: Dreams are the only time memories are stored.]], is a deliberately wrong quote: the file doesn't say it, so it has no link.\n\nWith a real model connected, the answer uses the document's title, outline and the text around your selection.\n\n<memory>\n- [p.1] The brain keeps working during sleep\n- The user is asking how dreaming relates to memory\n</memory>"
         }
     }
 
@@ -162,18 +162,18 @@ public struct DemoProvider: ModelProvider {
             : "(Demo) The area you boxed is on page \(page), and I can see the picture. It says [[p.\(page): \(sentence)]]\n\nWith a real model connected, it answers from the picture and the text inside the box."
     }
 
-    /// Pictures demo: "draw / chart / 画图" gets a chart of the Sample.pdf regional shares, "diagram / 流程" a small flowchart.
+    /// Pictures demo: "draw / chart / 画图" gets a chart of the Sample.pdf sleep needs, "diagram / 流程" a small flowchart.
     static func pictureAnswer(question: String, chinese: Bool) -> String? {
         let q = question.lowercased()
         if ["diagram", "flowchart", "flow chart", "流程", "示意", "关系图"].contains(where: q.contains) {
             return chinese
-                ? "示例报告里 LFP 和 NCM 的取舍大致如下。\n\n```mermaid\nflowchart LR\nA[电池化学体系] --> B{优先考虑?}\nB -- 成本更低 --> C(LFP：每 kWh 约低 20%)\nB -- 续航更长 --> D(NCM：每公斤能量更多)\nC --> E[大众市场车型]\nD --> F[长续航车型]\n```\n\n图：LFP 与 NCM 的选择（第 1 页）。"
-                : "Here is how the sample report frames the LFP and NCM choice.\n\n```mermaid\nflowchart LR\nA[Battery chemistry] --> B{Priority?}\nB -- Lower cost --> C(LFP: about 20% less per kWh)\nB -- Longer range --> D(NCM: more energy per kg)\nC --> E[Mass-market models]\nD --> F[Long-range models]\n```\n\nFigure: choosing between LFP and NCM (p.1)."
+                ? "示例文章里睡眠阶段与记忆的关系大致如下。\n\n```mermaid\nflowchart LR\nA[睡眠周期 约 90 分钟] --> B{哪个阶段?}\nB -- 深度睡眠 --> C(事实和事件的记忆)\nB -- REM 睡眠 --> D(情绪记忆和新联想)\nC --> E[白天学的内容更牢]\nD --> F[想法之间的联系更多]\n```\n\n图：睡眠阶段与记忆（第 1 页）。"
+                : "Here is how the sample text links sleep stages and memory.\n\n```mermaid\nflowchart LR\nA[Sleep cycle, about 90 min] --> B{Which stage?}\nB -- Deep sleep --> C(Facts and events)\nB -- REM sleep --> D(Emotional memory, new links)\nC --> E[Daytime learning sticks]\nD --> F[More connections between ideas]\n```\n\nFigure: sleep stages and memory (p.1)."
         }
         if ["draw", "chart", "graph", "plot", "画", "图表", "绘图", "作图", "图示"].contains(where: q.contains) {
             return chinese
-                ? "2025 年全球电动汽车电池装车量的地区占比如下。\n\n```chart\n{\"type\":\"bar\",\"title\":\"2025 年装车量地区占比\",\"unit\":\"%\",\"series\":[{\"name\":\"2025\",\"points\":[{\"x\":\"中国\",\"y\":62},{\"x\":\"欧洲\",\"y\":17},{\"x\":\"北美\",\"y\":11}]}]}\n```\n\n图：2025 年电池装车量地区占比（第 1 页）。"
-                : "Here are the 2025 regional shares of EV battery installations.\n\n```chart\n{\"type\":\"bar\",\"title\":\"Share of installations, 2025\",\"unit\":\"%\",\"series\":[{\"name\":\"2025\",\"points\":[{\"x\":\"China\",\"y\":62},{\"x\":\"Europe\",\"y\":17},{\"x\":\"North America\",\"y\":11}]}]}\n```\n\nFigure: regional share of EV battery installations in 2025 (p.1)."
+                ? "不同年龄段建议睡眠时间的下限如下。\n\n```chart\n{\"type\":\"bar\",\"title\":\"建议睡眠时间（下限）\",\"unit\":\"小时\",\"series\":[{\"name\":\"下限\",\"points\":[{\"x\":\"儿童\",\"y\":9},{\"x\":\"青少年\",\"y\":8},{\"x\":\"成年人\",\"y\":7}]}]}\n```\n\n图：各年龄段建议睡眠时间的下限（第 2 页）。"
+                : "Here is the lower end of the recommended sleep for each age group.\n\n```chart\n{\"type\":\"bar\",\"title\":\"Recommended sleep, lower end\",\"unit\":\"hours\",\"series\":[{\"name\":\"Lower end\",\"points\":[{\"x\":\"Children\",\"y\":9},{\"x\":\"Teenagers\",\"y\":8},{\"x\":\"Adults\",\"y\":7}]}]}\n```\n\nFigure: lower end of recommended sleep by age group (p.2)."
         }
         return nil
     }

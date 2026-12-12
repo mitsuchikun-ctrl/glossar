@@ -40,17 +40,24 @@ final class SettingsStore {
     nonisolated static let minimumBudget = 2_000
 
     private let defaults = UserDefaults.standard
+
+    /// Every settings write goes through here: a demo run (`--demo`, `--demo-helper`) never changes the user's
+    /// real settings, whatever is clicked.
+    private func persist(_ value: Any?, forKey key: String) {
+        guard !LaunchOptions.isDemo else { return }
+        defaults.set(value, forKey: key)
+    }
     private let keychain = KeychainStore()
 
     var provider: ProviderKind {
         didSet {
-            defaults.set(provider.rawValue, forKey: "provider")
+            persist(provider.rawValue, forKey: "provider")
             resetLoadedModels()
         }
     }
     /// The custom AI bot in use when `provider == .customTool` (a `ToolRecipe.id`).
     private(set) var customToolRecipeID: String? {
-        didSet { defaults.set(customToolRecipeID, forKey: "customToolRecipe") }
+        didSet { persist(customToolRecipeID, forKey: "customToolRecipe") }
     }
     /// Which language answers, Explain and summaries are written in. Automatic = the interface language (the Mac's).
     enum AnswerLanguageChoice: String, CaseIterable, Identifiable {
@@ -60,7 +67,7 @@ final class SettingsStore {
     private static let answerLanguageKey = "answerLanguageChoice"
     /// Automatic (follows the Mac) by default (U3b, owner decision 2026-12-11).
     var answerLanguageChoice: AnswerLanguageChoice = .automatic {
-        didSet { if !LaunchOptions.isDemo { defaults.set(answerLanguageChoice.rawValue, forKey: Self.answerLanguageKey) } }
+        didSet { if !LaunchOptions.isDemo { persist(answerLanguageChoice.rawValue, forKey: Self.answerLanguageKey) } }
     }
     /// The language answers are written in (call sites keep this name). The interface itself always follows the Mac.
     var appLanguage: AppLanguage {
@@ -70,8 +77,17 @@ final class SettingsStore {
         case .english: .english
         }
     }
-    var claudeBudget: Int { didSet { defaults.set(claudeBudget, forKey: "claudeBudget") } }
-    var localBudget: Int { didSet { defaults.set(localBudget, forKey: "localBudget") } }
+    var claudeBudget: Int { didSet { persist(claudeBudget, forKey: "claudeBudget") } }
+    var localBudget: Int { didSet { persist(localBudget, forKey: "localBudget") } }
+
+    // MARK: AI Bot list (Stage 7): only the bots this user added, plus the one in use
+
+    private static let addedBotsKey = "addedBots"
+    private static let customBotsMigratedKey = "addedBots.customMigrated"
+    /// Recipe ids the user added (a built-in's id is `SubscriptionTool.recipeID`). Settings → AI Bot lists only these.
+    private(set) var addedBotIDs: [String] = [] {
+        didSet { if !LaunchOptions.isDemo { persist(addedBotIDs, forKey: Self.addedBotsKey) } }
+    }
 
     private var modelByProvider: [String: String]
     private var urlByProvider: [String: String]
@@ -86,8 +102,6 @@ final class SettingsStore {
     /// provider. Nil = not fetched yet (then only name lists decide).
     private(set) var visionModels: Set<String>?
     private(set) var status: SettingsStatus = .idle
-    /// Subscription tools found on this Mac, checked when Settings opens. Absent = not checked yet.
-    private(set) var toolInstalled: [ProviderKind: Bool] = [:]
     private(set) var isBusy = false
     private var generation = 0
 
@@ -114,6 +128,18 @@ final class SettingsStore {
         modelByProvider = models
         urlByProvider = urls
         keySavedFlags = saved
+        // Stage 7: first run of this version. The bot in use today counts as added; nothing else is listed.
+        if !LaunchOptions.isDemo {
+            if let saved = d.stringArray(forKey: Self.addedBotsKey) {
+                addedBotIDs = saved
+            } else if let tool = SubscriptionTool(kind: provider) {
+                addedBotIDs = [tool.recipeID]
+            } else if provider == .customTool, let id = customToolRecipeID {
+                addedBotIDs = [id]
+            } else {
+                addedBotIDs = []
+            }
+        }
         // Stage 6 reading partner (not read or written in --demo, which keeps everything in memory).
         if !LaunchOptions.isDemo {
             answerLanguageChoice = AnswerLanguageChoice(rawValue: d.string(forKey: Self.answerLanguageKey) ?? "") ?? .automatic
@@ -131,7 +157,7 @@ final class SettingsStore {
 
     /// The chosen role (a built-in id or a custom role's id).
     var roleID: String = PartnerRole.partner.id {
-        didSet { if !LaunchOptions.isDemo { defaults.set(roleID, forKey: Self.roleKey) } }
+        didSet { if !LaunchOptions.isDemo { persist(roleID, forKey: Self.roleKey) } }
     }
     private(set) var customRoles: [PartnerRole] = [] {
         didSet { store(customRoles, key: Self.customRolesKey) }
@@ -163,7 +189,7 @@ final class SettingsStore {
 
     private func store(_ value: some Encodable, key: String) {
         guard !LaunchOptions.isDemo, let data = try? JSONEncoder().encode(value) else { return }
-        defaults.set(data, forKey: key)
+        persist(data, forKey: key)
     }
 
     private static func decode<T: Decodable>(_ type: T.Type, _ data: Data?) -> T? {
@@ -174,17 +200,13 @@ final class SettingsStore {
 
     var preset: ProviderPreset { provider.preset }
 
-    /// Whether the key field is shown (Custom: optional).
-    var showsKeyField: Bool { preset.needsAPIKey || provider == .custom }
-    var showsServerURL: Bool { provider.isLocal || provider == .custom }
-
     /// Empty for an AI bot means "Automatic" (the bot picks; see SubscriptionProvider / ToolRecipeRunner).
     var currentModel: String {
         get { model(for: provider) }
         set {
             let key = modelKey(for: provider)
             modelByProvider[key] = newValue
-            defaults.set(newValue, forKey: "model.\(key)")
+            persist(newValue, forKey: "model.\(key)")
         }
     }
 
@@ -205,7 +227,7 @@ final class SettingsStore {
         get { urlByProvider[provider.rawValue] ?? provider.defaultBaseURL }
         set {
             urlByProvider[provider.rawValue] = newValue
-            defaults.set(newValue, forKey: "url.\(provider.rawValue)")
+            persist(newValue, forKey: "url.\(provider.rawValue)")
         }
     }
 
@@ -226,7 +248,7 @@ final class SettingsStore {
 
     private func setKeySaved(_ saved: Bool, for kind: ProviderKind) {
         keySavedFlags[kind.rawValue] = saved
-        defaults.set(saved, forKey: "keySaved.\(kind.rawValue)")
+        persist(saved, forKey: "keySaved.\(kind.rawValue)")
     }
 
     /// What the picker offers: the live list, else the preset's suggestions; always including the current choice.
@@ -273,7 +295,31 @@ final class SettingsStore {
     func useBot(_ recipe: ToolRecipe) {
         let kind = ToolRecipeStore.shared.kind(for: recipe)
         customToolRecipeID = kind == .customTool ? recipe.id : customToolRecipeID
+        addBot(recipe.id)
         provider = kind
+        HelperModel.shared.notify(.aiConnected)
+    }
+
+    /// Adds a bot to Settings → AI Bot.
+    func addBot(_ id: String) {
+        if !addedBotIDs.contains(id) { addedBotIDs.append(id) }
+    }
+
+    /// Takes a bot off the list (its recipe and sign-in stay as they are).
+    func removeBot(_ id: String) {
+        addedBotIDs.removeAll { $0 == id }
+    }
+
+    /// The bots Settings lists: the ones added, plus the one in use.
+    func shownBots(_ all: [ToolRecipe]) -> [ToolRecipe] {
+        all.filter { addedBotIDs.contains($0.id) || isUsing($0) }
+    }
+
+    /// Once: custom bots the user had already enabled before this version count as added.
+    func migrateEnabledCustomBots(_ all: [ToolRecipe]) {
+        guard !LaunchOptions.isDemo, !defaults.bool(forKey: Self.customBotsMigratedKey), !all.isEmpty else { return }
+        for recipe in all where recipe.source != .builtIn && recipe.enabled { addBot(recipe.id) }
+        persist(true, forKey: Self.customBotsMigratedKey)
     }
 
     /// Whether this bot is the one in use.
@@ -286,6 +332,7 @@ final class SettingsStore {
     func useLocal(_ kind: ProviderKind, model: String?) {
         provider = kind
         if let model, !model.isEmpty { currentModel = model }
+        HelperModel.shared.notify(.aiConnected)
     }
 
     /// Settings opens on this choice once (set by the first-launch card's "Add an API key…").
@@ -297,11 +344,11 @@ final class SettingsStore {
         let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
             urlByProvider[ProviderKind.custom.rawValue] = ""
-            defaults.set("", forKey: "url.custom")
+            persist("", forKey: "url.custom")
             if provider == .custom { provider = servicesWithKeys.first { $0 != .custom } ?? .claude }
         } else {
             urlByProvider[ProviderKind.custom.rawValue] = trimmed
-            defaults.set(trimmed, forKey: "url.custom")
+            persist(trimmed, forKey: "url.custom")
             if provider != .custom { provider = .custom }
         }
     }
@@ -359,16 +406,18 @@ final class SettingsStore {
         guard !trimmed.isEmpty else { return }
         if provider != kind { provider = kind }
         let store = keychain, account = kind.preset.keychainAccount
-        let ok = await Task.detached { (try? store.write(trimmed, account: account)) != nil }.value
+        // A demo run never touches the real Keychain.
+        let ok = LaunchOptions.isDemo ? true : await Task.detached { (try? store.write(trimmed, account: account)) != nil }.value
         guard ok else { status = .keychainFailed; return }
         setKeySaved(true, for: kind)
         status = .keySaved
         if kind == provider { await loadModels() }
+        if isConfigured { HelperModel.shared.notify(.aiConnected) }
     }
 
     func removeKey() async {
         let kind = provider, store = keychain, account = kind.preset.keychainAccount
-        await Task.detached { store.delete(account: account) }.value
+        if !LaunchOptions.isDemo { await Task.detached { store.delete(account: account) }.value }
         setKeySaved(false, for: kind)
         if kind == provider {
             models = []
@@ -376,17 +425,6 @@ final class SettingsStore {
             status = .keyRemoved
         }
     }
-
-    /// Looks for the three subscription tools (a few file checks, off the main thread).
-    func refreshToolAvailability() async {
-        let found = await Task.detached { () -> [ProviderKind: Bool] in
-            Dictionary(uniqueKeysWithValues: SubscriptionTool.allCases.map { ($0.kind, $0.locate() != nil) })
-        }.value
-        toolInstalled = found
-    }
-
-    /// False only when a check found nothing.
-    func isToolAvailable(_ kind: ProviderKind) -> Bool { toolInstalled[kind] ?? true }
 
     // MARK: Models / connection (Settings only, automatic: on open, on provider change, after saving a key)
 
@@ -407,7 +445,6 @@ final class SettingsStore {
             // No key, no server: just check the tool exists. The model list is the fixed one for the plan.
             let found = await Task.detached { tool.locate() != nil }.value
             guard gen == generation else { return }
-            toolInstalled[kind] = found
             models = tool.suggestedModels
             loadedModels = []
             status = found ? .toolFound : .toolMissing(kind)

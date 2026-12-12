@@ -225,11 +225,8 @@ struct SidebarView: View {
             Group {
                 if session.canUndoClear {
                     // ⌘K: a short way back instead of a confirmation dialog.
-                    HStack(spacing: 4) {
-                        Text(L10n.tr("Chat cleared")).font(.caption).foregroundStyle(.secondary)
-                        Text(verbatim: "\u{00B7}").font(.caption).foregroundStyle(.tertiary)
-                        Button(L10n.tr("Undo")) { session.undoClear() }
-                            .actionLink()
+                    ActionBlock(message: L10n.tr("Chat cleared")) {
+                        Button(L10n.tr("Undo")) { session.undoClear() }.quietAction()
                     }
                     .transition(.opacity)
                 } else if let notice = session.notice {
@@ -242,15 +239,15 @@ struct SidebarView: View {
                 if let quote = session.quote {
                     QuoteCard(quote: quote, lines: 3, showMeta: true, onRemove: { withAnimation(quoteAnimation) { session.clearQuote() } })
                         .transition(.opacity) // D12/U3: opacity only, nil under Reduce Motion
+                        .helperAnchor(.quoteCard) // S7 hook
                 }
             }
             .animation(quoteAnimation, value: session.quote)
             if !settings.isConfigured {
                 // No model: the composer is off and one quiet line says what to do.
-                HStack(spacing: 8) {
-                    Text(L10n.tr("Choose a model in Settings first")).font(.caption).foregroundStyle(.secondary)
-                    Button(L10n.tr("Open Settings\u{2026}")) { openSettings() }.actionLink()
-                    Spacer(minLength: 0)
+                ActionBlock(message: L10n.tr("Choose a model in Settings first")) {
+                    Button(L10n.tr("Open Settings\u{2026}")) { openSettings() }.quietAction()
+                    SetUpAILink().helperAnchor(.setUpAILink) // S7 hook (W2 owns SetUpAILink)
                 }
             }
             HStack(alignment: .bottom, spacing: 6) {
@@ -273,19 +270,20 @@ struct SidebarView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
+            .helperAnchor(.askField) // S7 hook
             Group {
                 if session.quote != nil {
                     HStack(spacing: 16) {
                     Button { session.send(.translate) } label: {
                         Label(L10n.tr("Translate"), systemImage: "translate")
                     }
-                    .actionLink() // quiet text + icon, same look as other links (D15)
+                    .quietAction()
                     .disabled(!session.canUseQuote)
                     .help(L10n.tr("Translate \u{2303}\u{2318}T"))
                     Button { session.send(.explain) } label: {
                         Label(L10n.tr("Explain"), systemImage: "lightbulb")
                     }
-                    .actionLink() // quiet text + icon, same look as other links (D15)
+                    .quietAction()
                     .disabled(!session.canUseQuote)
                     .help(L10n.tr("Explain \u{2303}\u{2318}E"))
                     Spacer()
@@ -379,21 +377,18 @@ struct MessageView: View {
             EmptyView()
         case .failed(let error):
             if !message.text.isEmpty { answer }
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: "exclamationmark.circle").foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                Text(error.localizedMessage).font(.callout).fixedSize(horizontal: false, vertical: true)
+            ActionBlock(message: error.localizedMessage, systemImage: "exclamationmark.circle") {
+                if canRetry { Button(L10n.tr("Try Again"), action: retry).quietAction() }
+                if error.suggestsSettings { Button(L10n.tr("Open Settings\u{2026}"), action: openSettings).quietAction() }
             }
-            HStack(spacing: 8) {
-                if canRetry { Button(L10n.tr("Try Again"), action: retry) }
-                if error.suggestsSettings { Button(L10n.tr("Open Settings\u{2026}"), action: openSettings) }
-            }
-            .buttonStyle(.bordered).controlSize(.small)
         case .stopped:
             if !message.text.isEmpty { answer }
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if canRetry {
+                ActionBlock(message: L10n.tr("Stopped")) {
+                    Button(L10n.tr("Try Again"), action: retry).quietAction()
+                }
+            } else {
                 Text(L10n.tr("Stopped")).font(.caption).foregroundStyle(.secondary)
-                if canRetry { Button(L10n.tr("Try Again"), action: retry).actionLink() }
             }
         case .streaming:
             answer

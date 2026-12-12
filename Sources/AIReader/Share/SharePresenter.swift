@@ -287,7 +287,7 @@ private struct SavedNoticeView: View {
                 NSWorkspace.shared.activateFileViewerSelecting([url])
                 close()
             }
-            .actionLink()
+            .quietAction()
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

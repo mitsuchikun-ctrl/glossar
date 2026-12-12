@@ -70,7 +70,7 @@ import Testing
     }
 
     @Test func suggestedNameDropsDocumentExtension() {
-        #expect(ShareMarkdown.suggestedFileBase(documentName: "Sample.pdf", question: "What is LFP?") == "Sample \u{2014} What is LFP?")
+        #expect(ShareMarkdown.suggestedFileBase(documentName: "Sample.pdf", question: "What is REM?") == "Sample \u{2014} What is REM?")
         #expect(ShareMarkdown.suggestedFileBase(documentName: "Sample.pdf", question: "Why e.g. 45%.") == "Sample \u{2014} Why e.g. 45%")
         #expect(ShareMarkdown.suggestedFileBase(documentName: "Sample.pdf", question: "a/b\nc") == "Sample \u{2014} a-b c")
         #expect(ShareMarkdown.suggestedFileBase(documentName: "Sample.pdf", question: nil) == "Sample")

@@ -21,9 +21,7 @@ extension L10nZhHans {
         "Reading partner role: %@": "阅读伙伴的角色：%@",
         "New Role": "新建角色",
         "Edit Role": "编辑角色",
-        "Battery analyst": "电池行业分析师",
         "Instruction": "说明",
-        "Knows CPCA and CABIA data; compares with last year.": "熟悉乘联会和电池联盟数据，并与去年对比。",
         // Opening summary
         "Summarize this document in 3 lines, then list its key terms.": "用三行总结这份文档，然后列出关键词。",
         // Settings → About You

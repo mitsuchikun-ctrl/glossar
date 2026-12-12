@@ -19,9 +19,12 @@ network_guard() {
     local hits
     # Exception (Stage 5/6): the EPUB and web-page renderers (Convert/EPUB*, Convert/Web*) may use WKWebView,
     # offline only (they must block every non-local request); no other network API is allowed there.
+    # Exception (Stage 7): Update/GitHubUpdateChecker.swift may use URLSession (one GET to GitHub's latest-release
+    # API, only when the user clicks Check for Updates).
     hits=$(grep -rnE 'URLSession|import Network|NWConnection|CFNetwork|WKWebView|NSURLConnection' Sources Extensions \
         | grep -v '^Sources/ReaderCore/Providers/' \
-        | grep -vE '^Sources/AIReader/Convert/(EPUB|Web)[A-Za-z]*\.swift:[0-9]+:.*WKWebView' || true)
+        | grep -vE '^Sources/AIReader/Convert/(EPUB|Web)[A-Za-z]*\.swift:[0-9]+:.*WKWebView' \
+        | grep -vE '^Sources/ReaderCore/Update/GitHubUpdateChecker\.swift:[0-9]+:.*URLSession' || true)
     if [ -n "$hits" ]; then
         echo "error: network code outside Sources/ReaderCore/Providers (C14):" >&2
         echo "$hits" >&2

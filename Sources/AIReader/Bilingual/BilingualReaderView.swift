@@ -151,10 +151,8 @@ private struct ParagraphPair: View {
         } else if model.needsModel {
             EmptyView() // the bar on top says what to do
         } else if let error = model.errors[paragraph.id], !model.retrying.contains(paragraph.id) {
-            HStack(spacing: 8) {
-                Text(error.localizedMessage).font(.callout).foregroundStyle(.secondary)
-                Button(L10n.tr("Retry")) { model.retry(paragraph) }
-                    .actionLink()
+            ActionBlock(message: error.localizedMessage) {
+                Button(L10n.tr("Retry")) { model.retry(paragraph) }.quietAction()
             }
         } else {
             Text(L10n.tr("Translating\u{2026}")).font(.callout).foregroundStyle(.tertiary)
@@ -197,13 +195,9 @@ private struct NeedsModelBar: View {
     let openSettings: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text(L10n.tr("Choose a model to translate.")).foregroundStyle(.secondary)
-            Button(L10n.tr("Open Settings\u{2026}"), action: openSettings)
-                .actionLink()
-            Spacer(minLength: 0)
+        ActionBlock(message: L10n.tr("Choose a model to translate."), framed: false) {
+            Button(L10n.tr("Open Settings\u{2026}"), action: openSettings).quietAction()
         }
-        .font(.callout)
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
         .background(.bar)
@@ -216,12 +210,9 @@ struct LanguageSuggestionBar: View {
     let model: BilingualModel
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text(model.suggestion == .chinese ? L10n.tr("This document is in Chinese.") : L10n.tr("This document is in English."))
-                .foregroundStyle(.secondary)
-            Button(L10n.tr("Read Bilingual")) { model.readBilingualFromSuggestion() }
-                .actionLink()
-            Spacer(minLength: 0)
+        ActionBlock(message: model.suggestion == .chinese ? L10n.tr("This document is in Chinese.") : L10n.tr("This document is in English."),
+                    framed: false) {
+            Button(L10n.tr("Read Bilingual")) { model.readBilingualFromSuggestion() }.quietAction()
             Button { model.dismissSuggestion() } label: {
                 Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
@@ -229,7 +220,6 @@ struct LanguageSuggestionBar: View {
             .help(L10n.tr("Don\u{2019}t suggest this again for this document"))
             .accessibilityLabel(L10n.tr("Dismiss"))
         }
-        .font(.callout)
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
         .background(.bar)

@@ -168,18 +168,18 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
     @Test func demoDescribesTheBox() async throws {
         var request = imageRequest()
         request.system = "Answer in English."
-        request.quote = "Lithium iron phosphate (LFP) chemistry now powers more than half of all new battery packs. More text."
+        request.quote = "Most adults need about seven to nine hours of sleep each night. More text."
         let text = try await collect(DemoProvider(chunkDelay: .zero, askWait: .zero).stream(request))
         #expect(text.contains("page 4"))
-        #expect(text.contains("[[p.4: Lithium iron phosphate (LFP) chemistry now powers more than half of all new battery packs.]]"))
+        #expect(text.contains("[[p.4: Most adults need about seven to nine hours of sleep each night.]]"))
     }
 
     @Test func demoAnswersChineseWhenAskedInChinese() async throws {
         var request = imageRequest()
         request.system = "Reply in Simplified Chinese."
-        request.quote = "磷酸铁锂电池占装车量的 81%。"
+        request.quote = "深度睡眠有助于巩固事实和事件的记忆。"
         let text = try await collect(DemoProvider(chunkDelay: .zero, askWait: .zero).stream(request))
         #expect(text.contains("你框选的区域在第 4 页"))
-        #expect(text.contains("[[第4页：磷酸铁锂电池占装车量的 81%。]]"))
+        #expect(text.contains("[[第4页：深度睡眠有助于巩固事实和事件的记忆。]]"))
     }
 }

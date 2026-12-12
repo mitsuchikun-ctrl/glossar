@@ -1,12 +1,15 @@
 import AppKit
 
-/// Command-line flags (C5): `--demo`, `--demo-tabs` (the sample in two tabs of one window), `--demo-quote=<text>`, `--demo-bilingual`, `--demo-box=…`, `--launch-probe=<file>` (used by build.sh launch-time).
+/// Command-line flags (C5): `--demo`, `--demo-tabs` (the sample in two tabs of one window), `--demo-quote=<text>`, `--demo-bilingual`, `--demo-box=…`, `--demo-helper`, `--launch-probe=<file>` (used by build.sh launch-time).
 enum LaunchOptions {
     private static let args = CommandLine.arguments
 
     static let probePath: String? = args.first { $0.hasPrefix("--launch-probe=") }.map { String($0.dropFirst("--launch-probe=".count)) }
     static let isDemoTabs: Bool = args.contains("--demo-tabs")
-    static let isDemo: Bool = args.contains("--demo") || isDemoTabs || probePath != nil
+    /// Stage 7: `--demo-helper` opens the sample like `--demo` and starts the "Set up AI" helper (sidebar closed,
+    /// finished state ignored and never saved). Plain `--demo` never shows the helper.
+    static let demoHelper: Bool = args.contains("--demo-helper")
+    static let isDemo: Bool = args.contains("--demo") || isDemoTabs || demoHelper || probePath != nil
     static let demoQuote: String? = args.first { $0.hasPrefix("--demo-quote=") }.map { String($0.dropFirst("--demo-quote=".count)) }
     /// Stage 3 (Worker L reads it): `--demo-bilingual` opens the sample in bilingual mode.
     static let demoBilingual: Bool = args.contains("--demo-bilingual")
