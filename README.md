@@ -9,6 +9,8 @@ Glossar is a quiet, immersive reader: no clutter and no distractions, just you a
 
 It opens documents the way Preview does: light, fast and out of the way. When you want help, select any passage and it is quoted in the sidebar, ready for you to ask, translate or explain. The AI answers with the whole document in mind, like a teacher or an expert reading alongside you.
 
+**Glossar helps you think, not think for you.** It is a tool for understanding what you read, with AI as a helper at your side. You stay focused on the page and do the thinking yourself; the AI explains, translates and answers when you ask, instead of handing you conclusions.
+
 ## Features
 
 - **Select → quote → ask.** Select text and it appears in the sidebar. Ask a question, or tap Translate or Explain. Follow-up questions keep the context.
