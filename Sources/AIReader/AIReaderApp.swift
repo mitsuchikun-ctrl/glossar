@@ -44,8 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// S6 hook (Step 0): `glossar://open?…` note links (Worker 1), `glossar://web?url=…` from the Share extension
-    /// (Worker 3).
+    /// `glossar://open?…` note links, `glossar://web?url=…` from the Share extension.
     func application(_ application: NSApplication, open urls: [URL]) {
         // Implementing this delegate method stops AppKit's own file opening, so files are opened here (Finder
         // double-click, Open With, Dock drops). Saved .html pages go through the web-page path.
@@ -112,7 +111,7 @@ struct AIReaderApp: App {
 
         Settings {
             SettingsView()
-                .helperOverlay(HelperModel.shared) // S7 hook: the guide also runs in Settings
+                .helperOverlay(HelperModel.shared) // the guide also runs in Settings
         }
         .windowResizability(.contentSize)
     }

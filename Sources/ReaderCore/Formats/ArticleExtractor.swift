@@ -1,6 +1,5 @@
 import Foundation
 
-// OWNER: Stage 6 Worker 3 (Web pages).
 
 /// The readable part of a web page (IDEAS §7): like Safari Reader, only the article stays.
 public struct Article: Sendable, Equatable {
@@ -83,7 +82,7 @@ public enum ArticleExtractor {
         if node.attr("hidden") != nil || node.attr("aria-hidden") == "true" { return true }
         if let role = node.attr("role")?.lowercased(), badRoles.contains(role) { return true }
         let id = node.attr("id") ?? ""
-        if id == "js_content" || id == "activity-name" { return false }  // WeChat article body, hidden until scripts run
+        if id == "js_content" || id == "activity-name" { return false } // WeChat article body, hidden until scripts run
         if let style = node.attr("style"), hiddenStyle.matches(style) { return true }
         guard node.tag != "body", node.tag != "html", node.tag != "article", node.tag != "main" else { return false }
         let ci = node.classAndID
@@ -224,7 +223,7 @@ public enum ArticleExtractor {
             let density = linkDensity(node)
             if node.tag == "header", node.descendants(["h1"]).isEmpty, density > 0.3 { node.remove(); continue }
             if classWeight(node) < 0, weight < 300, !node.classAndID.contains("rich_media") { node.remove(); continue }
-            if node.tag == "table" { continue }  // data tables: keep
+            if node.tag == "table" { continue } // data tables: keep
             if weight == 0 && images == 0 && node.descendants(["hr", "br"]).isEmpty { node.remove(); continue }
             if density > 0.5 && weight < 400 && images == 0 { node.remove(); continue }
             if (node.tag == "ul" || node.tag == "ol"), density > 0.6 { node.remove(); continue }
@@ -278,11 +277,11 @@ public enum ArticleExtractor {
         if let w, w > 0, w < 32 { return true }
         if let h, h > 0, h < 32 { return true }
         if let w, let h, w > 0, h > 0 {
-            if h < 100 && w >= 4 * h { return true }  // banner strip, title graphic, button
-            if w < 100 && h >= 3 * w { return true }  // narrow nav column
+            if h < 100 && w >= 4 * h { return true } // banner strip, title graphic, button
+            if w < 100 && h >= 3 * w { return true } // narrow nav column
         }
         let alt = (img.attr("alt") ?? "").filter { !$0.isWhitespace }.lowercased()
-        if !alt.isEmpty, !squeezedTitle.isEmpty, alt == squeezedTitle { return true }  // the title as a picture
+        if !alt.isEmpty, !squeezedTitle.isEmpty, alt == squeezedTitle { return true } // the title as a picture
         let src = (img.attr("src") ?? "").split(separator: "/").last.map(String.init) ?? ""
         if decorativeImage.matches(img.classAndID + " " + alt + " " + src) { return true }
         // An image that is a link to another page (not to a bigger copy of itself): a nav button or teaser.
@@ -524,7 +523,7 @@ public enum ArticleExtractor {
                     plain += "\n"
                     return
                 }
-                for child in node.children { write(child, into: &out) }  // span, font, unknown: keep the text
+                for child in node.children { write(child, into: &out) } // span, font, unknown: keep the text
             }
         }
 
@@ -547,7 +546,7 @@ public enum ArticleExtractor {
         private mutating func writeImage(_ node: HTMLNode, into out: inout String) {
             guard let url = Self.imageURL(node, base: base) else { return }
             for dim in ["width", "height"] {
-                if let v = node.attr(dim), let n = Int(v), n > 0, n < 24 { return }  // tracking pixels, icons
+                if let v = node.attr(dim), let n = Int(v), n > 0, n < 24 { return } // tracking pixels, icons
             }
             let index: Int
             if let i = seenImages[url] { index = i } else {

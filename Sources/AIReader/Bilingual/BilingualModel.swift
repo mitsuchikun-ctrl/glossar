@@ -4,8 +4,6 @@ import PDFKit
 import ReaderCore
 import SwiftUI
 
-// OWNER: Worker L. Members used by ReaderModel are frozen (specs/stage3-interfaces.md §4).
-
 /// How the document area shows the document.
 enum ReaderViewMode: String, Equatable, CaseIterable {
     case original, bilingual
@@ -90,6 +88,10 @@ final class BilingualModel {
 
     // Private work.
     private var index: ParagraphIndex?
+    /// Words read from scanned pages (v0.4): the paragraph reader builds those pages' paragraphs from them.
+    private var recognizedLines: [Int: [RecognizedLine]] = [:]
+    /// Bumped when a page's recognised lines arrive, so a paragraph load that started before them is thrown away.
+    private var recognizedStamp: [Int: Int] = [:]
     private var pager: TranslationPager?
     private var pagerFingerprint = ""
     private var documentKeyValue: String?
@@ -171,8 +173,10 @@ final class BilingualModel {
             sample += (await textIndex.pageText(i)) ?? ""
             if sample.count > 3_000 { break }
         }
-        documentLanguage = Language.detect(sample)
-        documentSample = sample
+        if !sample.isEmpty { // a scan has none yet: its recognised words may already have filled these in
+            documentLanguage = Language.detect(sample)
+            documentSample = sample
+        }
         if let key { TranslationPreferences.shared.register(reader.session, documentKey: key) }
         applyLanguage()
         let defaults = UserDefaults.standard
@@ -276,8 +280,31 @@ final class BilingualModel {
             let made = await Task.detached(priority: .userInitiated) { ParagraphIndex(data: data) }.value
             self?.index = made
             self?.indexTask = nil
+            for (page, lines) in self?.recognizedLines ?? [:] { await self?.push(lines, page: page, to: made) }
             self?.schedule()
         }
+    }
+
+    /// A scanned page was read (or its words came from the cache): Bilingual shows that page as text, not as a picture.
+    func recognized(_ lines: [RecognizedLine], page: Int) {
+        recognizedLines[page] = lines
+        recognizedStamp[page, default: 0] += 1
+        // The first pages tell the document's language (Automatic waits for it).
+        if !lines.isEmpty, page < 6, documentSample.count < 3_000 {
+            documentSample += ScanText.assemble(lines) + "\n"
+            documentLanguage = Language.detect(documentSample)
+            applyLanguage()
+        }
+        guard let index else { return }
+        Task { await push(lines, page: page, to: index) }
+    }
+
+    private func push(_ lines: [RecognizedLine], page: Int, to index: ParagraphIndex) async {
+        await index.setRecognized(lines, page: page)
+        guard self.index === index else { return }
+        paragraphs[page] = nil
+        for key in figures.keys where key.hasPrefix("p\(page)-") { figures[key] = nil }
+        schedule()
     }
 
     private func leave() {
@@ -310,8 +337,14 @@ final class BilingualModel {
     private func loadParagraphs(_ page: Int) {
         guard paragraphs[page] == nil, !loading.contains(page), let index else { return }
         loading.insert(page)
+        let stamp = recognizedStamp[page]
         Task {
             let found = await index.paragraphs(page: page)
+            guard stamp == recognizedStamp[page] else { // the page was read meanwhile: ask again for its words
+                loading.remove(page)
+                schedule()
+                return
+            }
             paragraphs[page] = found
             loading.remove(page)
             renderFigures(of: found)

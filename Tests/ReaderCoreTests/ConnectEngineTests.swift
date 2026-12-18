@@ -61,12 +61,13 @@ private let okAnswer = CommandResult(exitCode: 0, stdout: "{\"text\":\"OK\"}\n")
     // MARK: Descriptions
 
     @Test func handCheckedPlansHaveOfficialMethods() {
-        for plan in AIPlan.handChecked {
+        for plan in AIPlan.allCases where plan != .grok {
             let d = PlanConnectDescription.make(for: plan)
             #expect(d.tool == plan.tool)
             #expect(d.testPrompt == "Reply with OK")
             switch d.install {
             case .officialScript(let url), .macApp(_, let url): #expect(url.scheme == "https")
+            case .npmPackage(let name): #expect(plan == .doubao && name == "@bytedance/doubao-cli")
             default: Issue.record("no official install")
             }
         }
@@ -147,7 +148,7 @@ private let okAnswer = CommandResult(exitCode: 0, stdout: "{\"text\":\"OK\"}\n")
 
     @Test func loginNotFinished() async {
         let r = FakeRunner(executables: [claudePath])
-        r.onRun = { _, _ in CommandResult(exitCode: 1) }   // login exits without a saved sign-in
+        r.onRun = { _, _ in CommandResult(exitCode: 1) } // login exits without a saved sign-in
         let s = await steps(connector(r), .claude)
         #expect(s == [.checking, .waitingForLogin, .failed(.loginNotFinished)])
     }
@@ -264,9 +265,9 @@ private let okAnswer = CommandResult(exitCode: 0, stdout: "{\"text\":\"OK\"}\n")
         let finished = Counter()
         r.onRun = { fake, spec in
             if spec.executable.path == "/bin/bash" {
-                stop.stop()                       // the user presses Stop while the installer is running
+                stop.stop() // the user presses Stop while the installer is running
                 Thread.sleep(forTimeInterval: 0.05)
-                fake.addExecutable(claudePath)    // the installer still completes everything
+                fake.addExecutable(claudePath) // the installer still completes everything
                 finished.bump()
             }
             return okAnswer
@@ -275,8 +276,8 @@ private let okAnswer = CommandResult(exitCode: 0, stdout: "{\"text\":\"OK\"}\n")
         #expect(finished.value == 1)
         #expect(e.last?.milestone == .stopped)
         #expect(e.last?.step == .failed(.installCancelled))
-        #expect(r.commands.count == 1)            // nothing after the install: no login, no test
-        #expect(r.isExecutable(claudePath))       // the tool is whole, not half-installed
+        #expect(r.commands.count == 1) // nothing after the install: no login, no test
+        #expect(r.isExecutable(claudePath)) // the tool is whole, not half-installed
     }
 
     @Test func stopBeforeInstallStartsRunsNothing() async {
@@ -292,7 +293,7 @@ private let okAnswer = CommandResult(exitCode: 0, stdout: "{\"text\":\"OK\"}\n")
         let stop = ConnectStopToken()
         let r = FakeRunner(executables: [claudePath])
         r.onRun = { _, spec in
-            if spec.arguments == ["auth", "login"] { stop.stop() }   // login waits for the browser; Stop pressed
+            if spec.arguments == ["auth", "login"] { stop.stop() } // login waits for the browser; Stop pressed
             return CommandResult(exitCode: 0)
         }
         let e = await events(connector(r), .claude, stop: stop)
@@ -335,8 +336,8 @@ private let okAnswer = CommandResult(exitCode: 0, stdout: "{\"text\":\"OK\"}\n")
         #expect(policy.record(.noInternet, for: .claude) == .tryAgain)
         #expect(policy.record(.installCancelled, for: .claude) == .tryAgain)
         #expect(policy.record(.installFailed(detail: "x"), for: .claude) == .tryAgain)
-        #expect(policy.record(.installFailed(detail: "y"), for: .claude) == .chooseAnotherWay)   // failed twice
-        #expect(policy.record(.installFailed(detail: "z"), for: .chatGPT) == .tryAgain)          // per plan
+        #expect(policy.record(.installFailed(detail: "y"), for: .claude) == .chooseAnotherWay) // failed twice
+        #expect(policy.record(.installFailed(detail: "z"), for: .chatGPT) == .tryAgain) // per plan
         policy.reset(.claude)
         #expect(policy.record(.installFailed(detail: "x"), for: .claude) == .tryAgain)
         #expect(policy.record(.loginNotFinished, for: .gemini) == .tryAgain)
@@ -377,7 +378,7 @@ private let okAnswer = CommandResult(exitCode: 0, stdout: "{\"text\":\"OK\"}\n")
 }
 
 /// A counter shared with the engine's task.
-private final class Counter: @unchecked Sendable {   // all state behind `lock`
+private final class Counter: @unchecked Sendable { // all state behind `lock`
     private let lock = NSLock()
     private var n = 0
     func bump() { lock.withLock { n += 1 } }

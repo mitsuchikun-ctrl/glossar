@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import ReaderCore
 
-// Backlog sweep 2026-12-11 (Worker A): how streams end, error mapping, cancellation, request shape.
+// Backlog sweep 2026-12-11: how streams end, error mapping, cancellation, request shape.
 
 /// Yields the given lines, then stays open until cancelled; records the cancellation.
 final class HangingTransport: StreamTransport, @unchecked Sendable {

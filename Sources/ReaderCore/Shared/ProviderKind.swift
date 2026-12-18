@@ -1,7 +1,7 @@
 import Foundation
 
-// SHARED, FROZEN (Stage 2 Step 0). Contract: specs/stage2-interfaces.md §2. The preset *data* lives in
-// Providers/ProviderCatalog.swift (Worker A).
+// The preset *data* lives in
+// Providers/ProviderCatalog.swift.
 
 /// Every provider the user can pick. Raw values are stored in UserDefaults: never rename one.
 public enum ProviderKind: String, Sendable, CaseIterable, Identifiable {
@@ -12,7 +12,7 @@ public enum ProviderKind: String, Sendable, CaseIterable, Identifiable {
     case lmStudio, ollama
     /// Subscription tools on this Mac, run as subprocesses (SubscriptionProvider). No API key.
     case claudeCode, codexCLI, geminiAgy
-    /// A user-added command-line AI tool, run from a `ToolRecipe` (Stage 4). Which recipe: `ProviderConfig.recipe`.
+    /// A user-added command-line AI tool, run from a `ToolRecipe`. Which recipe: `ProviderConfig.recipe`.
     case customTool
 
     public var id: String { rawValue }

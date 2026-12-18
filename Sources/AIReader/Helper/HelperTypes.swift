@@ -5,27 +5,36 @@ import Foundation
 /// Controls the guide can point at. Each is tagged with `.helperAnchor(_:)` in the view that owns it.
 enum HelperAnchorID: String, CaseIterable, Hashable, Sendable {
     // Document window
-    case sidebarToggle        // toolbar AI Sidebar button (ReaderWindow)
-    case documentPage         // the page area (ReaderWindow readyContent)
-    case quoteCard            // quote card above the ask field (SidebarView)
-    case askField             // "Ask about this…" field (SidebarView)
-    case setUpAILink          // Set up AI link in the sidebar's no-model line (SidebarView)
+    case sidebarToggle // toolbar AI Sidebar button (ReaderWindow)
+    case documentPage // the page area (ReaderWindow readyContent)
+    case quoteCard // quote card above the ask field (SidebarView)
+    case askField // "Ask about this…" field (SidebarView)
     // Settings → Model
-    case settingsSetUpAI      // Set up AI button at the top of the Model tab
-    case settingsConnectWith  // API | AI Bot | Local model picker
-    case settingsAddAIBot     // "Add AI Bot" button
-    case settingsBotModel     // model picker of the bot in use
-    // Settings → General
-    case settingsStartHelper  // "Restart User Guide" button (General tab)
-    case settingsCheckUpdates // "Check for Updates" (inside UpdateRow)
+    case settingsSetUpAI // Set up AI button at the top of the Model tab
+    case settingsAddAIBot // "Add AI Bot" button
     // Setup happens on the real Settings page
-    case addBotFound          // "Found on this Mac: X — Use" row in the Add AI Bot sheet
-    case addBotPlanList       // "Which AI plan do you pay for?" list in the Add AI Bot sheet
-    case addBotConnect        // Connect button in the Add AI Bot sheet
-    case settingsLocalCheck   // "Is this Mac suitable?" card in the Local model section
-    case settingsGetLMStudio  // Get LM Studio button in the Local model section
-    case settingsLocalModel   // model picker in the Local model section
-    case settingsAPIKey       // API key field in the API section
+    case addBotFound // the "Found on this Mac" row in the Add AI Bot sheet
+    case addBotPlanList // the "Which AI app do you use?" name field in the Add AI Bot sheet
+    case addBotConnect // Connect button in the Add AI Bot sheet
+    case settingsLocalCheck // "Is this Mac suitable?" card in the Local model section
+    case settingsGetLMStudio // Get LM Studio button in the Local model section
+    case settingsLocalModel // model picker in the Local model section
+    case settingsAPIKey // API key field in the API section
+    case settingsGetAPIKey // "Get API key" button in the API section
+    // New places the guide and the one-time tips point at.
+    case toolbarBox // toolbar Box button
+    case boxAskCard // the ask card beside a drawn box
+    case roleMenu // role icon in the sidebar header
+    case pinButton // pin under the newest answer
+    case translateExplain // Translate / Explain buttons under the ask field
+    case chatQuote // newest quote shown in the chat
+    case summarizeButton // Summarize button in the empty chat
+    case notesToggle // Notes icon in the sidebar header
+    case bilingualButton // Original | Bilingual control in the toolbar
+    case bilingualLayout // the layout choice inside the Bilingual button
+    case bilingualLanguage // the language button next to it
+    case addBotOfficialGuide // [Open official guide] in Add AI Bot
+    case addBotOpenAPI // [Open API settings] in Add AI Bot
 }
 
 /// What makes a stop move on by itself (the real action happened).
@@ -37,11 +46,18 @@ enum HelperEvent: Hashable, Sendable {
     case sidebarOpened
     case questionAsked
     // Posted by the Settings / Add AI Bot code through HelperModel.shared.notify(_:)
-    case connectChoiceShown   // the user picked a section in Connect with (any of API / AI Bot / Local model)
-    case addBotOpened         // the Add AI Bot sheet appeared
-    case addBotClosed         // the Add AI Bot sheet closed (Cancel, Done or Use)
-    case planChosen           // a plan was picked in the Add AI Bot sheet
-    case settingsClosed       // the Settings window closed
+    case connectChoiceShown // the user picked a section in Connect with (any of API / AI Bot / Local model)
+    case addBotOpened // the Add AI Bot sheet appeared
+    case addBotClosed // the Add AI Bot sheet closed (Cancel, Done or Use)
+    case planChosen // a plan was picked in the Add AI Bot sheet
+    case settingsClosed // the Settings window closed
+    // Posted by the views; the guide uses them for steps and tips.
+    case boxDrawn // a box was drawn on the page
+    case answerShown // an answer finished
+    case answerPinned // an answer was pinned (saved)
+    case bilingualShown // Bilingual view became visible
+    case scannedDocumentOpened // a document with no text layer opened (text recognition starts)
+    case chatGrewLong // the chat passed ~20 messages
 }
 
 /// The helper's own content shown inside the guide label under the instruction (drawn by `HelperStepContentView`).
@@ -80,8 +96,13 @@ enum HelperStartReason: Hashable, Sendable {
 /// What the Add AI Bot window shows right now, so the guide's words match it (U28, U32).
 enum AddBotGuideState: Equatable {
     case none
-    case typedNew(String)      // a name Glossar doesn't know is typed: "Set Up" is the button
-    case settingUp(String)     // Set Up is looking / trying
-    case works(String)         // "X works. [Use]"
-    case noWay(String)         // found but couldn't talk to it: Try Again
+    case typedNew(String) // a name Glossar doesn't know is typed: "Set Up" is the button
+    case typedKnown(String) // a known plan name is typed (ChatGPT, Claude, Gemini, 豆包): "Connect" is the button
+    case settingUp(String) // Set Up is looking / trying
+    case works(String) // "X works. [Use]"
+    case noWay(String) // found but couldn't talk to it: Try Again
+    // Set Up can't connect → one way, picked from AIAppCatalog
+    case installCLI(String) // "Install its command-line version." [Open official guide]
+    case apiOnly(String) // "This one works with an API key." [Open API settings]
+    case signingIn(String) // Glossar started the app's sign-in (browser page or QR code)
 }

@@ -1,6 +1,5 @@
 import Foundation
 
-// SHARED, FROZEN (Stage 2 Step 0). Contract: specs/stage2-interfaces.md §3.
 
 /// The app language (follows the Mac; no setting). Interface, answers and Translate direction follow it.
 public enum AppLanguage: String, Sendable, CaseIterable, Identifiable {
@@ -8,8 +7,6 @@ public enum AppLanguage: String, Sendable, CaseIterable, Identifiable {
     case english = "en"
 
     public var id: String { rawValue }
-    /// lproj / string-catalog language code.
-    public var localeIdentifier: String { rawValue }
     /// Picker label, always in its own language.
     public var nativeName: String {
         switch self {

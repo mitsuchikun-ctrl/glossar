@@ -32,7 +32,7 @@ struct SidebarView: View {
                     transcript
                 }
                 if showsPrepStatus { prepStatus }
-                if !model.showsNotes, model.loadState == .ready, !model.hasTextLayer { scannedNotice }
+                if !model.showsNotes, model.loadState == .ready, model.isReadingScan || !model.hasTextLayer { scannedNotice }
                 if !model.showsNotes {
                     SessionMemoryView(model: model, maxNotesHeight: min(168, geo.size.height * 0.35))
                 }
@@ -53,27 +53,32 @@ struct SidebarView: View {
             installAreaRenderer()
         }
         .onDisappear { returnKey.stop() }
-        .onChange(of: model.focusComposerToken) { _, _ in composerFocused = true }
+        .onChange(of: model.focusComposerToken) { _, _ in composerFocused = true; takeTypeAhead() }
         .onAppear {
             // Opening the sidebar with a quote waiting: typing goes straight into the input (U5).
             if session.quote != nil { DispatchQueue.main.async { composerFocused = true } }
+            // The key that opened the sidebar (typing on the page with it closed) is still waiting.
+            takeTypeAhead()
         }
-        .onChange(of: session.typeAhead) { _, new in
-            // Typing in the document with a quote goes straight to the composer (focus is never stolen on selection).
-            guard let new else { return }
-            session.typeAhead = nil
-            composerFocused = true
-            // Insert through the field editor once it has focus: writing to `draft` first gets
-            // overwritten by the editor's stale text, and focusing selects all, so the first
-            // character was lost. Put the caret at the end, then type into the editor.
-            let text = new.text
-            DispatchQueue.main.async {
-                if let editor = NSApp.keyWindow?.firstResponder as? NSTextView {
-                    editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
-                    editor.insertText(text, replacementRange: editor.selectedRange())
-                } else {
-                    session.draft += text
-                }
+        .onChange(of: session.typeAhead) { _, _ in takeTypeAhead() }
+    }
+
+    /// Typing on the page with a quote waiting goes straight into the Ask box (U2); the page keeps focus until then, so
+    /// ⌘C still copies the selection. The first printable key arrives here (ReaderWindow opens a closed sidebar first).
+    private func takeTypeAhead() {
+        guard model.sidebarOpen, let new = session.typeAhead else { return }
+        session.typeAhead = nil
+        composerFocused = true
+        // Insert through the field editor once it has focus: writing to `draft` first gets
+        // overwritten by the editor's stale text, and focusing selects all, so the first
+        // character was lost. Put the caret at the end, then type into the editor.
+        let text = new.text
+        DispatchQueue.main.async {
+            if let editor = NSApp.keyWindow?.firstResponder as? NSTextView {
+                editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+                editor.insertText(text, replacementRange: editor.selectedRange())
+            } else {
+                session.draft += text
             }
         }
     }
@@ -97,9 +102,10 @@ struct SidebarView: View {
         }
     }
 
-    /// A scanned PDF: one quiet line, whether or not the chat is empty or a model is chosen (U19: no subtitle).
+    /// A scanned PDF: one quiet line, whether or not the chat is empty or a model is chosen (U19: no subtitle). While the
+    /// words are being recognised it says so; if nothing could be read, it says there is no text.
     private var scannedNotice: some View {
-        Text(L10n.tr("This PDF has no text to select."))
+        Text(model.isReadingScan ? L10n.tr("Reading the scanned pages\u{2026}") : L10n.tr("This PDF has no text to select."))
             .font(.caption)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -139,12 +145,14 @@ struct SidebarView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 24) { // 24 between turns
                         let lastID = session.messages.last?.id
+                        let newestQuoteID = session.messages.last { $0.role == .user && $0.quote != nil }?.id
                         let canRetryLast = session.canRetry
                         ForEach(turns, id: \.first!.id) { turn in
                             VStack(alignment: .leading, spacing: 8) { // 8 inside a turn
                                 ForEach(turn) { message in
                                     // Equatable: only the streaming message re-renders per token.
                                     MessageView(message: message, isLast: message.id == lastID,
+                                                isNewestQuote: message.id == newestQuoteID,
                                                 canRetry: message.id == lastID && canRetryLast,
                                                 retry: { session.retry() }, openSettings: { openSettings() },
                                                 openQuote: { session.openQuote(message: message.id, segment: $0) },
@@ -239,15 +247,19 @@ struct SidebarView: View {
                 if let quote = session.quote {
                     QuoteCard(quote: quote, lines: 3, showMeta: true, onRemove: { withAnimation(quoteAnimation) { session.clearQuote() } })
                         .transition(.opacity) // D12/U3: opacity only, nil under Reduce Motion
-                        .helperAnchor(.quoteCard) // S7 hook
+                        .helperAnchor(.quoteCard) //
                 }
             }
             .animation(quoteAnimation, value: session.quote)
             if !settings.isConfigured {
                 // No model: the composer is off and one quiet line says what to do.
-                ActionBlock(message: L10n.tr("Choose a model in Settings first")) {
-                    Button(L10n.tr("Open Settings\u{2026}")) { openSettings() }.quietAction()
-                    SetUpAILink().helperAnchor(.setUpAILink) // S7 hook (W2 owns SetUpAILink)
+                // One coloured button (D23) so the block fits 280 pt; the guided set-up sits under it as a small grey button.
+                VStack(alignment: .leading, spacing: 6) {
+                    ActionBlock(message: L10n.tr("Choose a model in Settings first")) {
+                        Button(L10n.tr("Open Settings\u{2026}")) { openSettings() }
+                            .buttonStyle(.primaryAction).controlSize(.small)
+                    }
+                    SetUpAILink()
                 }
             }
             HStack(alignment: .bottom, spacing: 6) {
@@ -270,7 +282,7 @@ struct SidebarView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
-            .helperAnchor(.askField) // S7 hook
+            .helperAnchor(.askField) //
             Group {
                 if session.quote != nil {
                     HStack(spacing: 16) {
@@ -288,6 +300,7 @@ struct SidebarView: View {
                     .help(L10n.tr("Explain \u{2303}\u{2318}E"))
                     Spacer()
                     }
+                    .helperAnchor(.translateExplain)
                     // U3: opacity only.
                     .transition(.opacity)
                 }
@@ -319,6 +332,8 @@ struct SidebarView: View {
 struct MessageView: View {
     let message: ChatMessage
     let isLast: Bool
+    /// The newest quote in the chat: the guide points at it.
+    var isNewestQuote = false
     /// The last reply failed or was stopped (Try Again works only there).
     var canRetry = false
     let retry: () -> Void
@@ -333,7 +348,13 @@ struct MessageView: View {
         VStack(alignment: .leading, spacing: 8) {
             switch message.role {
             case .user:
-                if let quote = message.quote { QuoteCard(quote: quote, lines: 1, onReveal: revealArea) }
+                if let quote = message.quote {
+                    if isNewestQuote {
+                        QuoteCard(quote: quote, lines: 1, onReveal: revealArea).helperAnchor(.chatQuote)
+                    } else {
+                        QuoteCard(quote: quote, lines: 1, onReveal: revealArea)
+                    }
+                }
                 if let note = message.areaNote {
                     Text(note).font(.caption).foregroundStyle(.tertiary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -394,9 +415,9 @@ struct MessageView: View {
             answer
         case .done:
             answer
-            // S6 hook (Step 0): 📌 Save (Worker 1) and Share (Worker 2) under a finished answer.
+            // the pin and Share under a finished answer.
             HStack(spacing: 4) {
-                SaveNoteButton(message: message)
+                PinButton(message: message, isNewest: isLast)
                 ShareAnswerButton(message: message)
             }
             .buttonStyle(.quietIcon)
@@ -410,7 +431,7 @@ struct MessageView: View {
 /// is not re-rendered while another one streams.
 extension MessageView: Equatable {
     static func == (a: MessageView, b: MessageView) -> Bool {
-        a.message == b.message && a.isLast == b.isLast && a.canRetry == b.canRetry
+        a.message == b.message && a.isLast == b.isLast && a.isNewestQuote == b.isNewestQuote && a.canRetry == b.canRetry
     }
 }
 
@@ -426,6 +447,6 @@ private extension RequestKind {
 }
 
 extension EnvironmentValues {
-    /// The window's model, for views deep in the sidebar (S6 hook: Save / Share under answers).
+    /// The window's model, for views deep in the sidebar ( Save / Share under answers).
     @Entry var readerModel: ReaderModel? = nil
 }

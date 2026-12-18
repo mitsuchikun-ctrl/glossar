@@ -2,7 +2,7 @@ import AppKit
 import ReaderCore
 import SwiftUI
 
-// OWNER: Worker L. The document area in bilingual mode.
+// The document area in bilingual mode.
 
 struct BilingualReaderView: View {
     let model: ReaderModel
@@ -354,7 +354,7 @@ private final class ClickTextView: NSTextView {
     }
 }
 
-// MARK: Translation language (Stage 4)
+// MARK: Translation language
 
 /// Toolbar, next to 原文 | 双语 in bilingual mode: `中文 ▾`. Automatic shows the language it resolved to.
 struct TranslationLanguageButton: View {

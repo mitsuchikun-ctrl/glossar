@@ -7,6 +7,5 @@ extension L10nZhHans {
         "Open in Browser": "在浏览器中打开",
         "Obsidian vault": "Obsidian 库",
         "Change\u{2026}": "更改\u{2026}",
-        "Next time you save to Obsidian, you choose the vault again.": "下次保存到 Obsidian 时会重新选择库。",
     ]
 }

@@ -2,7 +2,6 @@ import Foundation
 import PDFKit
 import ReaderCore
 
-// OWNER: Stage 6 Worker 3 (Web pages).
 
 /// A clean article → paginated PDF (IDEAS §7, approach A). The article HTML and its images go into a private temp
 /// folder and are laid out by the same offline WebKit page renderer as EPUB chapters (JavaScript off, every

@@ -33,7 +33,7 @@ private let work = URL(fileURLWithPath: "/tmp/empty")
         #expect(a.starts(with: ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]))
         #expect(a.contains("--no-session-persistence"))
         let tools = try #require(a.firstIndex(of: "--tools"))
-        #expect(a[tools + 1] == "")                                   // no tools at all
+        #expect(a[tools + 1] == "") // no tools at all
         #expect(a[try #require(a.firstIndex(of: "--model")) + 1] == "claude-sonnet-5-5")
         #expect(a[try #require(a.firstIndex(of: "--system-prompt")) + 1] == "RULES")
         #expect(!a.contains("--dangerously-skip-permissions"))
@@ -100,7 +100,7 @@ private let work = URL(fileURLWithPath: "/tmp/empty")
     }
 
     @Test func providerCatalogHasSubscriptionGroup() {
-        let kinds = ProviderCatalog.presets(in: .subscription).map(\.kind)
+        let kinds = ProviderCatalog.all.filter { $0.group == .subscription }.map(\.kind)
         #expect(kinds == [.claudeCode, .codexCLI, .geminiAgy, .customTool])
         #expect(ProviderKind.codexCLI.preset.needsAPIKey == false)
         #expect(ProviderKind.claudeCode.isSubscription && !ProviderKind.claudeCode.isLocal)
@@ -113,7 +113,7 @@ private let work = URL(fileURLWithPath: "/tmp/empty")
         let provider = SubscriptionProvider(tool: .claudeCode, model: "m", executable: exe,
                                             launcher: FakeLauncher(lines: try lines("claude_code_stream.jsonl")))
         let events = try await collectEvents(provider.stream(subReq))
-        #expect(events == [.thinking("Plan the reply."), .text("Hel"), .text("lo.")])   // no duplicate from `assistant`
+        #expect(events == [.thinking("Plan the reply."), .text("Hel"), .text("lo.")]) // no duplicate from `assistant`
     }
 
     @Test func claudeFallsBackToAssistantMessageWithoutPartials() throws {
@@ -175,6 +175,8 @@ private let work = URL(fileURLWithPath: "/tmp/empty")
     @Test func missingToolIsNotInstalledError() throws {
         // Only meaningful where the tool really is absent; the mapping itself is what we check.
         #expect(ReaderError.toolNotInstalled(.claudeCode).message == "Claude Code isn't installed on this Mac.")
+        #expect(ReaderError.toolNotInstalled(.customTool, name: "Grok").message == "Grok isn't on this Mac anymore.")
+        #expect(ReaderError.toolNotInstalled(.customTool).message == "This AI app isn't on this Mac anymore.")
         #expect(ReaderError.toolNotSignedIn(.claudeCode).message == "Claude Code isn't signed in. Open Terminal and run `claude` once.")
     }
 }

@@ -1,7 +1,5 @@
 import Foundation
 
-// SHARED, FROZEN (Stage 4 Step 0). Contract: specs/stage4-interfaces.md. Implementation: Worker 1.
-
 /// Which API service a key belongs to, from its shape only. Never sends the key anywhere (IDEAS §5 "API").
 public enum KeyServiceGuess: Sendable, Equatable {
     case known(ProviderKind)
@@ -12,7 +10,7 @@ public enum KeyServiceGuess: Sendable, Equatable {
     /// Services whose keys are a plain `sk-…` string (most likely first).
     public static let lookAlikeServices: [ProviderKind] = [.openAI, .deepSeek, .qwen, .kimi]
 
-    /// Every API service the menu can offer for a key of unknown shape (no custom server: that is Advanced).
+    /// Every API service the menu can offer for a key of unknown shape (no custom server).
     public static let apiServices: [ProviderKind] = [.claude, .openAI, .gemini, .openRouter, .deepSeek, .qwen, .kimi, .glm, .doubao]
 
     /// Conservative: a service is named only when its key format is distinctive. Shapes from each vendor's docs.

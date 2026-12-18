@@ -1,6 +1,6 @@
 import Foundation
 
-// OWNER: Stage 6 Worker 3 (Web pages). URLSession is allowed here (build.sh network_guard, C14).
+// URLSession is allowed here (build.sh network_guard, C14).
 
 /// Why a web page couldn't be opened. The app turns each into one calm line.
 public enum WebPageError: Error, Equatable, Sendable {

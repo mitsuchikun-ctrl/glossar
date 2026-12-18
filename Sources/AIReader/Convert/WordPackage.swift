@@ -1,7 +1,7 @@
 import Compression
 import Foundation
 
-// OWNER: Stage 5 Worker A. The parts of a .docx that macOS's own importer ignores: heading styles (styles.xml,
+// The parts of a .docx that macOS's own importer ignores: heading styles (styles.xml,
 // pStyle / outlineLvl) and DrawingML pictures. Read straight from the ZIP package, offline, off the main actor.
 
 /// A minimal read-only ZIP reader (stored + deflate), enough for an Office Open XML package.
@@ -227,7 +227,7 @@ nonisolated enum WordXML {
             case "outlineLvl": if !stack.isEmpty { stack[stack.count - 1].outlineLevel = a["val"].flatMap { Int($0) } }
             case "extent":
                 if let cx = a["cx"].flatMap(Double.init), let cy = a["cy"].flatMap(Double.init), cx > 0, cy > 0 {
-                    extent = CGSize(width: cx / 12_700, height: cy / 12_700)  // EMU → points
+                    extent = CGSize(width: cx / 12_700, height: cy / 12_700) // EMU → points
                 }
             case "blip", "imagedata":
                 guard fallbackDepth == 0, !stack.isEmpty, let id = a["embed"] ?? a["id"] else { break }

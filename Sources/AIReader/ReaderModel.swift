@@ -11,9 +11,6 @@ enum LoadState: Equatable {
     case unconvertible(String)
 }
 
-// SHARED, FROZEN in Stage 3 (Code Lead). Stage 3 hooks: specs/stage3-interfaces.md §3–4. Workers B and L call
-// these members; they don't edit this file.
-
 /// Per-tab state: the PDF, view hooks, search and the chat. Tabs of one window group share a `TopicSession`.
 @Observable
 final class ReaderModel: TopicMember {
@@ -22,6 +19,8 @@ final class ReaderModel: TopicMember {
     var pageIndex = 0
     var pageCount = 0
     var hasTextLayer = true
+    /// A scanned file whose words are being recognised (Vision, on this Mac): the sidebar shows a quiet line.
+    private(set) var isReadingScan = false
     var unlockFailed = false
 
     /// D18: closed in every new window (not persisted); demo launches keep it open so screenshots show it.
@@ -31,6 +30,8 @@ final class ReaderModel: TopicMember {
     var showGoTo = false
     /// File › Open Web Page…: the address sheet on this window.
     var showsWebPrompt = false
+    /// An address another route (drop, Service, Share) could not open, with the reason: the sheet opens with it.
+    @ObservationIgnored var webPromptStart: (address: String, problem: String)?
     /// Bumped when the sidebar opens with a waiting quote: the composer takes focus (U5).
     var focusComposerToken = 0
     var goToText = ""
@@ -39,17 +40,17 @@ final class ReaderModel: TopicMember {
     private var hitIndex = 0
 
     let session = ChatSession()
-    /// Box and ask (Worker B).
+    /// Box and ask.
     let box = BoxSelectionModel()
-    /// Bilingual reading mode (Worker L).
+    /// Bilingual reading mode.
     let bilingual = BilingualModel()
 
     /// Original PDF or bilingual text view. Set it from anywhere (toolbar, menu, restore); `bilingual` is told.
-    /// Stage 6: the sidebar shows this document's notes instead of the chat (Worker 1 owns the toggle).
+    /// the sidebar shows this document's notes instead of the chat.
     var showsNotes = false
-    /// Stage 6: the opened file (notes link back to it); nil for documents without a file.
+    /// the opened file (notes link back to it); nil for documents without a file.
     @ObservationIgnored var fileURL: URL?
-    /// Stage 4 (Worker 4): left sidebar with page thumbnails; remembered across launches.
+    /// left sidebar with page thumbnails; remembered across launches.
     var thumbnailsOpen: Bool = UserDefaults.standard.bool(forKey: "thumbnails.open") {
         didSet { UserDefaults.standard.set(thumbnailsOpen, forKey: "thumbnails.open") }
     }
@@ -65,7 +66,7 @@ final class ReaderModel: TopicMember {
         bilingual.reader = self
     }
     @ObservationIgnored weak var pdfView: PDFView?
-    /// Page thumbnails, rendered off the main thread from the renderer's own copy of the file (Worker 4).
+    /// Page thumbnails, rendered off the main thread from the renderer's own copy of the file.
     @ObservationIgnored private(set) var thumbnails: ThumbnailRenderer?
     /// Pages (0-based) with an AI highlight or quote link: the thumbnail sidebar marks them with a dot.
     private(set) var aiMarkedPages: Set<Int> = []
@@ -75,6 +76,9 @@ final class ReaderModel: TopicMember {
     @ObservationIgnored private var warmupTask: Task<Void, Never>?
     @ObservationIgnored private var prepKey: Task<String, Never>?
     private var searchTask: Task<Void, Never>?
+    @ObservationIgnored private var scanTask: Task<Void, Never>?
+    /// The password the user typed for a locked file (the scan reader works on its own copy).
+    @ObservationIgnored private var unlockPassword: String?
 
     // MARK: Topic session (tabs)
 
@@ -134,6 +138,7 @@ final class ReaderModel: TopicMember {
         bilingual.shutdown()
         prepTask?.cancel()
         warmupTask?.cancel()
+        scanTask?.cancel()
         savedHighlightTask?.cancel()
         clearAIHighlights()
         if let handle { topic.leave(handle) }
@@ -153,7 +158,7 @@ final class ReaderModel: TopicMember {
     private var aiItems: [AIHighlight] = []
     /// Which AI highlight each annotation draws (for Keep).
     @ObservationIgnored private var aiSources: [ObjectIdentifier: AIHighlight] = [:]
-    /// Saved-note highlights (Stage 6, Worker 1): soft yellow, kept while the notes exist, never written to the file.
+    /// Saved-note highlights: soft yellow, kept while the notes exist, never written to the file.
     @ObservationIgnored private var savedAnnotations: [(page: PDFPage, annotation: PDFAnnotation)] = []
     @ObservationIgnored private var savedHighlightTask: Task<Void, Never>?
     @ObservationIgnored private var observingNotes = false
@@ -194,7 +199,7 @@ final class ReaderModel: TopicMember {
         }
     }
 
-    // MARK: Stage 3 entry points (toolbar, menus, context menu)
+    // MARK: Entry points (toolbar, menus, context menu)
 
     /// Toolbar "box" button and AI menu: switch to the PDF if needed, then arm box drawing.
     func beginBoxSelection() {
@@ -308,7 +313,7 @@ final class ReaderModel: TopicMember {
         return (box, points)
     }
 
-    // MARK: Saved highlights and Keep (Stage 6, Worker 1)
+    // MARK: Saved highlights and Keep
 
     /// True when the annotation is an AI highlight that Keep can turn into a saved note.
     func canKeep(_ annotation: PDFAnnotation) -> Bool { aiSources[ObjectIdentifier(annotation)] != nil }
@@ -425,6 +430,7 @@ final class ReaderModel: TopicMember {
         Task {
             let has = await index.hasTextLayer()
             hasTextLayer = has
+            if !has { startReadingScan(index) }
             if let q = LaunchOptions.demoQuote, !q.isEmpty {
                 let page = await index.pageContaining(q) ?? 0
                 session.setQuote(QuoteRef(selection: q, pageIndex: page))
@@ -434,7 +440,8 @@ final class ReaderModel: TopicMember {
 
     /// Background prep on open (IDEAS.md §5): text + page index, then one overview request, plus a warm-up of a
     /// local model. Everything runs off the main thread; questions never wait for it and errors stay silent.
-    private func startPrep(_ index: DocumentTextIndex) {
+    private func startPrep(_ index: DocumentTextIndex, afterScan: Bool = false) {
+        prepTask?.cancel()
         let prep = DocumentPrep()
         self.prep = prep
         session.prep = prep
@@ -446,7 +453,7 @@ final class ReaderModel: TopicMember {
         session.isPreparing = true
         let keyTask = prepKey
 
-        if configured, local, ModelWarmup.shouldWarm(settings.provider), !LaunchOptions.isDemo {
+        if !afterScan, configured, local, ModelWarmup.shouldWarm(settings.provider), !LaunchOptions.isDemo {
             warmupTask = Task {
                 guard let setup = try? await settings.makeProvider() else { return }
                 await ModelWarmup.run(setup.provider)
@@ -458,7 +465,9 @@ final class ReaderModel: TopicMember {
                 config = OverviewConfig(provider: setup.provider, language: language, budget: setup.budget,
                                         isLocal: local, thinks: thinks)
             }
-            let key = await keyTask?.value
+            // The text read from a scan is a different document from the empty one cached at open.
+            let baseKey = await keyTask?.value
+            let key = afterScan ? baseKey.map { $0 + "+scan" } : baseKey
             let title = await index.title
             if local, let config {
                 // A local model answers one request at a time: text first, then the overview only while no
@@ -501,6 +510,7 @@ final class ReaderModel: TopicMember {
             return
         }
         unlockFailed = false
+        unlockPassword = password
         pageCount = pdf.pageCount
         box.documentUnlocked(password: password)
         if let thumbnails { Task { await thumbnails.unlock(password) } }
@@ -508,6 +518,71 @@ final class ReaderModel: TopicMember {
             _ = await index?.unlock(password)
             finishLoading()
         }
+    }
+
+    // MARK: Scanned pages (Vision, on this Mac, off the main thread)
+
+    /// A file with no text layer: its pages are read one by one, the one on screen first. Each finished page replaces the
+    /// scanned one (picture + invisible words), so selecting, quoting and searching work as on any text PDF. Box and Ask
+    /// keeps working throughout; nothing leaves the Mac.
+    private func startReadingScan(_ index: DocumentTextIndex) {
+        scanTask?.cancel()
+        guard let data = bilingual.fileData else { return }
+        let password = unlockPassword
+        let start = pageIndex
+        isReadingScan = true
+        HelperModel.shared.notify(.scannedDocumentOpened)
+        let cacheKey = LaunchOptions.isDemo ? nil : prepKey
+        scanTask = Task { [weak self] in
+            let pages = ScanText.order(ScanText.pagesToRead(hasText: await index.pagesWithText()), startingAt: start)
+            // Pages recognised on an earlier visit come from Application Support: no second Vision pass.
+            let key = await cacheKey?.value
+            let known = key.map { key in ScanCache.load(key: key) } ?? [:]
+            let (stream, continuation) = AsyncStream.makeStream(of: ScannedPage.self)
+            let worker = Task.detached(priority: .utility) {
+                ScannedPageReader.read(data: data, password: password, pages: pages, known: known) { continuation.yield($0) }
+                continuation.finish()
+            }
+            var foundText = false
+            var fresh: [Int: [RecognizedLine]] = [:]
+            await withTaskCancellationHandler {
+                for await page in stream {
+                    guard let self else { break }
+                    if known[page.index] == nil { fresh[page.index] = page.lines }
+                    if await self.showRecognized(page, in: index) { foundText = true }
+                }
+            } onCancel: { worker.cancel() }
+            if let key, !fresh.isEmpty {
+                let toSave = fresh
+                await Task.detached(priority: .utility) { ScanCache.save(toSave, key: key) }.value // kept even when cancelled
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.isReadingScan = false
+            guard foundText else { return } // blank or picture-only: the sidebar keeps saying there is no text
+            self.hasTextLayer = true
+            if let index = self.index { self.startPrep(index, afterScan: true) } // the AI's whole-document context
+            self.refreshSavedHighlights()
+        }
+    }
+
+    /// Swaps the scanned page for its text-layer twin without moving the view, and tells the index what it says.
+    private func showRecognized(_ scanned: ScannedPage, in index: DocumentTextIndex) async -> Bool {
+        bilingual.recognized(scanned.lines, page: scanned.index)
+        guard let pdf, let data = scanned.pdfData, scanned.index < pdf.pageCount,
+              let page = PDFDocument(data: data)?.page(at: 0) else { return false }
+        let scroll = pdfView?.documentView?.enclosingScrollView
+        let offset = scroll?.contentView.bounds.origin
+        pdf.insert(page, at: scanned.index + 1)
+        pdf.removePage(at: scanned.index)
+        // A new page object makes PDFKit lay the document out again; put the view back where it was.
+        if let scroll, let offset {
+            func restore() { scroll.contentView.scroll(to: offset); scroll.reflectScrolledClipView(scroll.contentView) }
+            restore()
+            DispatchQueue.main.async { restore() }
+        }
+        pdfView?.needsDisplay = true
+        await index.setRecognizedText(page.string ?? scanned.text, forPage: scanned.index)
+        return true
     }
 
     // MARK: Selection and pages

@@ -14,8 +14,6 @@ public struct DemoProvider: ModelProvider {
         self.askWait = askWait
     }
 
-    public static let errorCases = ["nokey", "badkey", "rate", "busy", "offline", "server", "model", "long", "timeout", "length", "other"]
-
     public static func error(forCase name: String) -> ReaderError {
         switch name.lowercased() {
         case "nokey": .noAPIKey

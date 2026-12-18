@@ -3,7 +3,6 @@ import PDFKit
 import ReaderCore
 import WebKit
 
-// OWNER: Stage 5 Worker B.
 
 /// Lays out one EPUB chapter (an XHTML file in the book's temp folder) into paginated PDF pages with real text,
 /// using WebKit's print path. Offline: JavaScript off, every non-file request blocked, reads limited to the folder.
@@ -53,7 +52,7 @@ final class EPUBPageRenderer: NSObject, WKNavigationDelegate {
 
         let frame = NSRect(origin: .zero, size: setup.contentSize)
         webView = WKWebView(frame: frame, configuration: config)
-        webView.appearance = NSAppearance(named: .aqua)  // black on white whatever the system appearance
+        webView.appearance = NSAppearance(named: .aqua) // black on white whatever the system appearance
         // WebKit's print path needs the view in a window; this one is never shown.
         window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -86,7 +85,7 @@ final class EPUBPageRenderer: NSObject, WKNavigationDelegate {
         let operation = webView.printOperation(with: info)
         operation.showsPrintPanel = false
         operation.showsProgressPanel = false
-        operation.view?.frame = webView.bounds  // the print view starts at zero size otherwise
+        operation.view?.frame = webView.bounds // the print view starts at zero size otherwise
         let ok = try await wait {
             operation.runModal(for: window, delegate: self,
                                didRun: #selector(printOperationDidRun(_:success:contextInfo:)), contextInfo: nil)
@@ -193,13 +192,13 @@ nonisolated enum EPUBStyle {
     static func inject(into data: Data) -> Data {
         EPUBPackage.editingText(EPUBPackage.xmlSafeEntities(data)) { text in
             var html = EPUBPackage.removingNetworkHints(text)
-            let cjk = isMostlyCJK(html) ? "body { line-height: 1.75; }" : ""  // books that don't set a language
+            let cjk = isMostlyCJK(html) ? "body { line-height: 1.75; }" : "" // books that don't set a language
             let style = "<style type=\"text/css\">\(css)\(cjk)</style>"
             if let head = html.range(of: "</head>", options: .caseInsensitive) {
                 html.insert(contentsOf: style, at: head.lowerBound)
             } else if let body = html.range(of: "<body", options: .caseInsensitive) {
                 html.insert(contentsOf: "<head>\(style)</head>", at: body.lowerBound)
-            }  // neither: no place for the stylesheet, but the hint links are still gone
+            } // neither: no place for the stylesheet, but the hint links are still gone
             return html
         }
     }

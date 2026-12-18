@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import ReaderCore
 
-// OWNER: Stage 6 Worker 3 (Web pages). Fixtures only, no network.
+// Fixtures only, no network.
 
 private func page(_ name: String) throws -> String {
     let url = try #require(Bundle.module.url(forResource: name, withExtension: "html", subdirectory: "Fixtures/web"))
@@ -51,7 +51,7 @@ private func page(_ name: String) throws -> String {
         let a = ArticleExtractor.extract(html: try page("wechat"), baseURL: URL(string: "https://mp.weixin.qq.com/s/AbCdEf")!)
         #expect(a.title == "一文读懂固态电池：从实验室到量产还有多远")
         #expect(a.byline == "李四")
-        #expect(a.published == "2025-12-01 08:00")  // from `var ct` (the page fills it in with JavaScript)
+        #expect(a.published == "2025-12-01 08:00") // from `var ct` (the page fills it in with JavaScript)
         #expect(a.text.contains("固态电池被认为是下一代动力电池的重要方向"))
         #expect(a.text.contains("全固态电池的中试线"))
         #expect(a.headings == ["一、技术路线之争", "二、产业化进展"])

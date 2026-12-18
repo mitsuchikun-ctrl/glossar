@@ -50,7 +50,7 @@ private func fixture(_ name: String) throws -> Data {
             eocd.replaceSubrange(8..<10, with: le(sizes.count, 2))
             eocd.replaceSubrange(10..<12, with: le(sizes.count, 2))
             eocd.replaceSubrange(12..<16, with: le(cd.count, 4))
-            return Data(cd + eocd)  // central directory at offset 0
+            return Data(cd + eocd) // central directory at offset 0
         }
         #expect(throws: ZIPArchive.Failure.tooLarge) { try ZIPArchive(data: zip([200_000_000, 200_000_000])) }
         #expect((try? ZIPArchive(data: zip([100_000_000, 150_000_000])))?.entries.count == 2)
@@ -72,7 +72,7 @@ private func fixture(_ name: String) throws -> Data {
         #expect(book.toc[0].path == "OEBPS/text/ch1.xhtml" && book.toc[0].fragment == nil)
         #expect(book.toc[1].fragment == "c2")
         #expect(book.toc[1].children == [EPUBTOCEntry(title: "第一节 河边", path: "OEBPS/text/ch2.xhtml", fragment: "s21")])
-        #expect(book.toc[2].path == nil)  // label-only group
+        #expect(book.toc[2].path == nil) // label-only group
         #expect(book.toc[2].children.map(\.title) == ["Chapter Three: The Long Road", "Epilogue Marker"])
         #expect(book.toc[2].children[1].fragment == "end")
     }
@@ -135,7 +135,7 @@ private func fixture(_ name: String) throws -> Data {
         """
         for (encoding, name) in [(gbkEncoding, "gb18030"), (sjis, "shift_jis")] {
             let data = try #require(html.replacingOccurrences(of: "ENC", with: name).data(using: encoding))
-            #expect(String(data: data, encoding: .utf8) == nil)  // really not UTF-8
+            #expect(String(data: data, encoding: .utf8) == nil) // really not UTF-8
             let cleaned = EPUBPackage.removingNetworkHints(data: data)
             let text = try #require(String(data: cleaned, encoding: encoding))
             #expect(!text.contains("prefetch") && !text.lowercased().contains("preload"))
@@ -198,13 +198,13 @@ private func fixture(_ name: String) throws -> Data {
         endbfrange
         """
         let fixed = PDFToUnicodeRepair.repairedCMap(cmap) ?? ""
-        #expect(fixed.contains("<2f06> <4e8c>"))  // source code untouched, destination mapped
+        #expect(fixed.contains("<2f06> <4e8c>")) // source code untouched, destination mapped
         #expect(fixed.contains("<22> <4e00>"))
         #expect(fixed.contains("<23> <23> <6c34>"))
         #expect(fixed.contains("<26> <26> <4e8c>"))
-        #expect(fixed.contains("<24> <24> <4e8c>"))  // multi-code range touching a radical: split into single codes
-        #expect(fixed.contains("<25> <25> <4ea0>"))  // ⼇ → 亠
-        #expect(fixed.contains("5 beginbfrange"))  // count rewritten
+        #expect(fixed.contains("<24> <24> <4e8c>")) // multi-code range touching a radical: split into single codes
+        #expect(fixed.contains("<25> <25> <4ea0>")) // ⼇ → 亠
+        #expect(fixed.contains("5 beginbfrange")) // count rewritten
         #expect(PDFToUnicodeRepair.repairedCMap("2 beginbfchar\n<21> <7b2c>\nendbfchar") == nil)
     }
 

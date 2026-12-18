@@ -1,7 +1,6 @@
 import Foundation
 import ReaderCore
 
-// SHARED, FROZEN in Stage 3 (Code Lead). Originally Worker A. Contract: specs/stage2-interfaces.md §3.
 // Every UI string in the app goes through `L10n.tr` (SwiftUI's own LocalizedStringKey lookup follows the
 // Mac's language, not the app setting). Keys are the English text; the zh-Hans dictionary is in
 // L10nZhHans.swift. `scripts/check_l10n.py` (run by build.sh) fails if a key used in code has no entry.
@@ -26,8 +25,9 @@ enum L10n {
                       L10nZhHans.formats, L10nZhHans.stage6,
                       L10nZhHans.notes6, L10nZhHans.share6, L10nZhHans.web6, L10nZhHans.partner6, L10nZhHans.answerLanguage,
                       L10nZhHans.sweepB, L10nZhHans.sweepC,
-                      L10nZhHans.guide7, L10nZhHans.helper7, L10nZhHans.connect7, L10nZhHans.update7, L10nZhHans.sample7,
-                      L10nZhHans.buttons8, L10nZhHans.setUp8, L10nZhHans.buttonsB8, L10nZhHans.buttonsC8] {
+                      L10nZhHans.guide7, L10nZhHans.helper7, L10nZhHans.update7, L10nZhHans.sample7,
+                      L10nZhHans.buttons8, L10nZhHans.setUp8,
+                      L10nZhHans.v04A, L10nZhHans.v04B, L10nZhHans.v04C] {
             all.merge(table) { _, new in new }
         }
         return all
@@ -79,8 +79,12 @@ extension ReaderError {
             L10n.tr("Answer was cut short.")
         case .noModelAccess:
             L10n.tr("This API key can't use the chosen model. Pick another in Settings.")
-        case .toolNotInstalled(let kind):
-            L10n.tr("%@ isn't installed on this Mac.", kind.displayName)
+        case .toolNotInstalled(let kind, let name):
+            if kind == .customTool {
+                name.map { L10n.tr("%@ isn't on this Mac anymore.", $0) } ?? L10n.tr("This AI app isn't on this Mac anymore.")
+            } else {
+                L10n.tr("%@ isn't installed on this Mac.", kind.displayName)
+            }
         case .toolNotSignedIn(let kind):
             switch kind {
             case .claudeCode: L10n.tr("Claude Code isn't signed in. Open Terminal and run `claude` once.")
@@ -91,6 +95,8 @@ extension ReaderError {
             L10n.tr("%@ usage limit reached. Try again later.", kind.displayName)
         case .toolNotLaunchable(let name):
             L10n.tr("Couldn't start %@.", name)
+        case .toolCouldntReachServer(let name):
+            L10n.tr("%@ couldn't reach its server. Check your VPN or internet, then click Try Again.", name)
         case .areaNeedsVision:
             L10n.tr("This model can't see images, and there's no text in the box. Choose a model that sees images in Settings.")
         case .areaNotCaptured:

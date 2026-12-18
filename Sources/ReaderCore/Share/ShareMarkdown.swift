@@ -1,11 +1,11 @@
 import Foundation
 
-// OWNER: Stage 6 Worker 2 (Share export). Pure Markdown assembly for Apple's Share button (IDEAS §6).
+// Pure Markdown assembly for Apple's Share button (IDEAS §6).
 
 /// `glossar://open?file=<absolute path>&page=<1-based>`: reopens the file at that page (handled by `NoteLinkHandler`).
 public enum GlossarLink {
     public static func open(path: String, page: Int?) -> URL? {
-        // The notes' own format (Worker 1), so shared answers and saved notes open the same way.
+        // The notes' own format, so shared answers and saved notes open the same way.
         NotesMarkdown.openLink(path: path, pageIndex: page.map { $0 - 1 }).flatMap(URL.init(string:))
     }
 }

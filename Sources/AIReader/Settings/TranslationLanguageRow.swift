@@ -1,8 +1,6 @@
 import ReaderCore
 import SwiftUI
 
-// SHARED SIGNATURE (Stage 4 Step 0), implementation: Worker 3. Worker 1 places it in Settings.
-
 /// Settings row: `Translate into: Automatic ▾`. Used by Translate, the box bubble and bilingual mode
 /// (a document switched in bilingual mode keeps its own choice).
 struct TranslationLanguageRow: View {

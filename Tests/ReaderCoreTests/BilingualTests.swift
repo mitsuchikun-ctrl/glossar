@@ -463,7 +463,7 @@ private func pager(_ provider: FakeProvider, local: Bool = true, budget: Int = 1
     }
 }
 
-// MARK: Stage 4: live paragraphs and per-language cache
+// MARK: Live paragraphs and per-language cache
 
 /// Streams "[n] T:<text>" one paragraph at a time; holds before the last one until `release()`.
 private final class GatedProvider: ModelProvider, Sendable {

@@ -2,7 +2,6 @@ import AppKit
 import ReaderCore
 import SwiftUI
 
-// SHARED SIGNATURES (Stage 6 Step 0), implementation: Worker 2.
 
 /// Apple's Share button under a finished answer.
 struct ShareAnswerButton: View {
@@ -14,7 +13,7 @@ struct ShareAnswerButton: View {
     }
 }
 
-/// Share button in the notes panel (Worker 1 places it).
+/// Share button in the notes panel.
 struct ShareNotesButton: View {
     let model: ReaderModel
 

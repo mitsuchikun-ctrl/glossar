@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-// Stage 6, Worker 4: one saved chat per document (IDEAS.md §4), as JSON in
+// one saved chat per document (IDEAS.md §4), as JSON in
 // ~/Library/Application Support/Glossar/Chats/<document key>.json. Only what the user saw as finished:
 // role, text, kind, quote (text/page/source) and done/stopped. Never reasoning, pictures, failed or streaming
 // answers, session memory or keys.

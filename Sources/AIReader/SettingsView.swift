@@ -60,24 +60,46 @@ private struct WindowCloseWatcher: NSViewRepresentable {
 }
 
 /// Model tab: how answers are made (API, AI Bot or Local model).
+///
+/// The tab keeps one height whichever of the three is shown, so switching never resizes the window: hidden
+/// copies of the tab (`measuring`) lay out each section off screen and report their heights, and the tab is as
+/// tall as the tallest (it grows when a section grows, e.g. the Ollama notes, and never shrinks while open).
 struct ModelSettingsView: View {
+    /// Set on the hidden copies that only measure one section; nil for the tab the user sees.
+    var measuring: ConnectionType?
+    /// The Mac check, shared with the measuring copies (they don't run it themselves).
+    var sharedMac: MacCapability?
+    /// Measuring copies report the height their section needs.
+    var onHeight: (CGFloat) -> Void = { _ in }
+
+    init(measuring: ConnectionType? = nil, sharedMac: MacCapability? = nil, onHeight: @escaping (CGFloat) -> Void = { _ in }) {
+        self.measuring = measuring
+        self.sharedMac = sharedMac
+        self.onHeight = onHeight
+        _section = State(initialValue: measuring ?? SettingsStore.shared.provider.connectionType)
+    }
+
     @State private var settings = SettingsStore.shared
     @State private var detector = ConnectionDetector.shared
     @State private var bots = ToolRecipeStore.shared
     /// Which of the three choices is shown. Showing one doesn't switch the model; picking something in it does.
-    @State private var section: ConnectionType = SettingsStore.shared.provider.connectionType
+    @State private var section: ConnectionType
+    /// The tallest height any section has needed so far.
+    @State private var tallest: CGFloat = 0
     @State private var keyDraft = ""
     /// Answer to "Which service is this key from?".
     @State private var pickedService: ProviderKind?
     @State private var serverDraft = SettingsStore.shared.customServer
     @State private var showAddBot = false
-    @State private var mac: MacCapability?
+    /// Room the Add AI Bot sheet needs inside the Settings window (its found list, name box, Connect and Cancel).
+    private static let addBotRoom: CGFloat = 470
+    @State private var ownMac: MacCapability?
     @FocusState private var urlFocused: Bool
     @FocusState private var serverFocused: Bool
     @FocusState private var connectionFocused: Bool
     @Environment(\.openURL) private var openURL
 
-    private static let contentHeight: CGFloat = 430
+    private var mac: MacCapability? { measuring == nil ? ownMac : sharedMac }
 
     private var isActive: Bool { settings.provider.connectionType == section }
 
@@ -87,10 +109,84 @@ struct ModelSettingsView: View {
     }
 
     var body: some View {
+        if measuring != nil {
+            form
+                .formStyle(.grouped)
+                .scrollDisabled(true)
+                .frame(width: 480)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: onHeight)
+        } else {
+            visibleTab
+        }
+    }
+
+    private var visibleTab: some View {
+        form
+            .formStyle(.grouped)
+            .defaultFocus($connectionFocused, true)
+            .scrollDisabled(true)
+            .frame(width: 480)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { tallest = max(tallest, $0) }
+            // A sheet can't be taller than its window: while Add AI Bot is open the tab is tall enough for it, so its
+            // Connect and Cancel buttons are never cut off (v0.4 review).
+            .frame(minHeight: showAddBot ? max(tallest, Self.addBotRoom) : tallest, alignment: .top)
+            .background(alignment: .top) { measurers }
+            .task(id: settings.provider) { await settings.loadModels() }
+            .task(id: section) { if section != .api { await detector.refresh() } }
+            .task(id: section) {
+                if section == .local, ownMac == nil { ownMac = await Task.detached { MacCapability.current() }.value }
+            }
+            .task {
+                await bots.reload()
+                settings.migrateEnabledCustomBots(bots.bots)
+            }
+            .sheet(isPresented: $showAddBot, onDismiss: { Task { await detector.refresh() } }) {
+                AddBotSheet(onEnabled: { recipe in
+                    // Use first: the guide hears "connected" before the sheet's "closed", so it never steps back to
+                    // "Click Add AI Bot" while the list refreshes.
+                    settings.useBot(recipe)
+                    showAddBot = false
+                    Task { await detector.refresh() }
+                })
+            }
+            .onAppear {
+                openRequestedSection()
+                connectionFocused = true
+                DispatchQueue.main.async { NSApp.keyWindow?.makeFirstResponder(nil) }
+            }
+            .onChange(of: settings.requestedConnection) { _, _ in openRequestedSection() }
+            .onChange(of: settings.provider) { _, new in section = new.connectionType }
+            // A model chosen for a local app counts as "AI connected" for the setup guide.
+            .onChange(of: settings.currentModel) { _, model in
+                if section == .local, isActive, !model.isEmpty, settings.isConfigured { HelperModel.shared.notify(.aiConnected) }
+            }
+    }
+
+    /// One invisible copy of the tab per section; they only report how tall their section is.
+    private var measurers: some View {
+        ZStack(alignment: .top) {
+            ForEach(ConnectionType.allCases) { type in
+                ModelSettingsView(measuring: type, sharedMac: mac) { tallest = max(tallest, $0) }
+            }
+        }
+        .opacity(0)
+        .disabled(true)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .environment(\.helperAnchorsEnabled, false)
+    }
+
+    private var form: some View {
         Form {
             Section {
-                Button(L10n.tr("Restart AI Setup Guide")) { HelperModel.shared.startSetUpAI() }
-                    .helperAnchor(.settingsSetUpAI)
+                HStack {
+                    Button(L10n.tr("Restart AI Setup Guide")) { HelperModel.shared.startSetUpAI() }
+                        .quietAction()
+                        .helperAnchor(.settingsSetUpAI)
+                    Spacer(minLength: 0)
+                }
                 Picker(L10n.tr("Connect with"), selection: Binding(get: { section }, set: { new in
                     section = new
                     HelperModel.shared.notify(.connectChoiceShown)
@@ -101,47 +197,12 @@ struct ModelSettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 .focused($connectionFocused)
-                .helperAnchor(.settingsConnectWith)
             }
             switch section {
             case .api: apiSection
             case .aiBot: botSection
             case .local: localSection
             }
-        }
-        .formStyle(.grouped)
-        .defaultFocus($connectionFocused, true)
-        // One stable height for all three sections (the tallest, Local model with a model, status and server row),
-        // content top-aligned, so switching never moves the window. Scrolls only if something grows past it.
-        .frame(width: 480, height: Self.contentHeight, alignment: .top)
-        .task(id: settings.provider) { await settings.loadModels() }
-        .task(id: section) { if section != .api { await detector.refresh() } }
-        .task(id: section) {
-            if section == .local, mac == nil { mac = await Task.detached { MacCapability.current() }.value }
-        }
-        .task {
-            await bots.reload()
-            settings.migrateEnabledCustomBots(bots.bots)
-        }
-        .sheet(isPresented: $showAddBot, onDismiss: { Task { await detector.refresh() } }) {
-            AddBotSheet(onEnabled: { recipe in
-                showAddBot = false
-                Task {
-                    await detector.refresh()
-                    settings.useBot(recipe)
-                }
-            })
-        }
-        .onAppear {
-            openRequestedSection()
-            connectionFocused = true
-            DispatchQueue.main.async { NSApp.keyWindow?.makeFirstResponder(nil) }
-        }
-        .onChange(of: settings.requestedConnection) { _, _ in openRequestedSection() }
-        .onChange(of: settings.provider) { _, new in section = new.connectionType }
-        // A model chosen for a local app counts as "AI connected" for the setup guide.
-        .onChange(of: settings.currentModel) { _, model in
-            if section == .local, isActive, !model.isEmpty, settings.isConfigured { HelperModel.shared.notify(.aiConnected) }
         }
     }
 
@@ -184,11 +245,13 @@ struct ModelSettingsView: View {
             }
             if let kind = shownService, let url = kind.preset.keyPageURL {
                 Button(L10n.tr("Get API key \u{2197}")) { openURL(url) }
+                    .helperAnchor(.settingsGetAPIKey)
                     .quietAction()
             }
             if isActive && (settings.keySaved || settings.provider == .custom) {
                 modelRow
-                statusRow
+                // No key typed yet (e.g. right after [Open API settings]): a "key rejected" line would only confuse.
+                if settings.keySaved || !Self.isBadKey(settings.status) { statusRow }
             }
             // One row (owner 2026-12-10): empty = the service's own address; a value = your own server.
             TextField(L10n.tr("Server address"), text: $serverDraft, prompt: Text(L10n.tr("Optional")))
@@ -196,15 +259,26 @@ struct ModelSettingsView: View {
                 .autocorrectionDisabled()
                 .focused($serverFocused)
                 .onSubmit { settings.setCustomServer(serverDraft) }
+                // [Open API settings] fills the address in from outside: follow it.
+                .onChange(of: settings.customServer) { _, new in if !serverFocused { serverDraft = new } }
+                // The section may have been hidden when [Open API settings] filled the address in.
+                .onAppear { serverDraft = settings.customServer }
                 .onChange(of: serverFocused) { _, focused in if !focused { settings.setCustomServer(serverDraft) } }
         }
+    }
+
+    /// The key is optional only for a server on this Mac.
+    private var serverIsOnThisMac: Bool {
+        let raw = settings.customServer.trimmingCharacters(in: .whitespaces)
+        let host = (URL(string: raw.contains("://") ? raw : "http://" + raw)?.host ?? "").lowercased()
+        return ["localhost", "127.0.0.1", "::1"].contains(host) || host.hasSuffix(".local")
     }
 
     private var keyRow: some View {
         HStack {
             SecureField(L10n.tr("API key"), text: $keyDraft,
                         prompt: Text(isActive && settings.keySaved ? L10n.tr("Saved in Keychain")
-                                     : (settings.provider == .custom ? L10n.tr("Optional") : L10n.tr("Paste your key"))))
+                                     : (settings.provider == .custom && serverIsOnThisMac ? L10n.tr("Optional") : L10n.tr("Paste your key"))))
                 .textFieldStyle(.roundedBorder)
                 .helperAnchor(.settingsAPIKey)
                 .onSubmit(saveKey)
@@ -270,7 +344,7 @@ struct ModelSettingsView: View {
     @ViewBuilder
     private var botSection: some View {
         Section {
-            // Only the bots this user added (Stage 7); what is found on this Mac is offered inside Add AI Bot.
+            // Only the bots this user added; what is found on this Mac is offered inside Add AI Bot.
             ForEach(settings.shownBots(bots.bots)) { recipe in botRow(recipe) }
             Button(L10n.tr("Add AI Bot")) { showAddBot = true }
                 .helperAnchor(.settingsAddAIBot)
@@ -281,8 +355,10 @@ struct ModelSettingsView: View {
                     Text(L10n.tr("Automatic")).tag("")
                     ForEach(botModels, id: \.self) { Text($0).tag($0) }
                 }
-                .helperAnchor(.settingsBotModel)
-                if case .toolMissing = settings.status { statusRow }
+                switch settings.status {
+                case .toolMissing, .botMissing: statusRow
+                default: EmptyView()
+                }
             }
         }
     }
@@ -386,7 +462,7 @@ struct ModelSettingsView: View {
     /// Offered while no local app is running and LM Studio isn't installed, on a Mac that can run AI itself.
     private var showsGetLMStudio: Bool {
         guard detector.hasChecked, detector.locals.allSatisfy({ $0.state == .notRunning }) else { return false }
-        if let mac, LocalModelAdvice.advise(for: mac).tier == .tooSlow { return false }
+        if let mac = mac, LocalModelAdvice.advise(for: mac).tier == .tooSlow { return false }
         let bundleID = ProviderCatalog.localAppBundleID(for: .lmStudio)
         return bundleID.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) } == nil
     }
@@ -394,21 +470,32 @@ struct ModelSettingsView: View {
     /// "Is this Mac strong enough?" in plain words, from the chip, memory and free space.
     @ViewBuilder
     private var macCheckCard: some View {
-        if let mac {
+        if let mac = mac {
             let advice = LocalModelAdvice.advise(for: mac)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(Self.verdict(advice.tier)).font(.callout)
-                if advice.tier != .tooSlow {
-                    Text(L10n.tr("Download a model of about %@.", advice.suggestedSize))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                if advice.diskIsShort {
-                    Text(L10n.tr("You need about %d GB of free space.", advice.diskNeededGB))
-                        .font(.caption).foregroundStyle(.orange)
+            Group {
+                if advice.tier == .tooSlow {
+                    // The one way out, same as the guide's [AI app]: the AI Bot choice, with the guide following.
+                    ActionBlock(message: Self.verdict(advice.tier), framed: false) {
+                        Button(L10n.tr("Use an AI app")) {
+                            section = .aiBot
+                            HelperModel.shared.useAIAppInstead()
+                        }
+                        .buttonStyle(.primaryAction)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(Self.verdict(advice.tier)).font(.callout)
+                        Text(L10n.tr("Download a model of about %@.", advice.suggestedSize))
+                            .font(.caption).foregroundStyle(.secondary)
+                        if advice.diskIsShort {
+                            Text(L10n.tr("You need about %d GB of free space.", advice.diskNeededGB))
+                                .font(.caption).foregroundStyle(.orange)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
             .helperAnchor(.settingsLocalCheck)
         }
     }
@@ -535,6 +622,11 @@ struct ModelSettingsView: View {
         return parts.joined(separator: "  ·  ")
     }
 
+    private static func isBadKey(_ status: SettingsStatus) -> Bool {
+        if case .failed(let error) = status, case .badAPIKey = error { return true }
+        return false
+    }
+
     @ViewBuilder
     private var statusRow: some View {
         let text = settings.statusText
@@ -559,6 +651,7 @@ struct ModelSettingsView: View {
 /// General tab: everything that isn't the model.
 struct GeneralSettingsView: View {
     @State private var settings = SettingsStore.shared
+    @State private var tips = TipCenter.shared
     @FocusState private var focusedBudget: String?
 
     var body: some View {
@@ -576,9 +669,8 @@ struct GeneralSettingsView: View {
             aboutYou
             Section {
                 Button(L10n.tr("Restart User Guide")) { HelperModel.shared.startReadingTour() }
-                    .helperAnchor(.settingsStartHelper)
+                Toggle(L10n.tr("Show tips"), isOn: $tips.isEnabled)
             }
-            // S7 hook (Step 0): W4 owns UpdateRow; keep this line.
             Section { UpdateRow() }
             Section {
                 budgetField(L10n.tr("Characters sent (online models)"), value: $settings.claudeBudget)
@@ -594,7 +686,7 @@ struct GeneralSettingsView: View {
         .onDisappear { settings.clampBudgets() }
     }
 
-    /// Stage 6 reading partner: a short profile, sent as one line with questions when anything is filled in.
+    /// Reading partner: a short profile, sent as one line with questions when anything is filled in.
     private var aboutYou: some View {
         Section {
             Picker(L10n.tr("English level"), selection: $settings.profile.englishLevel) {

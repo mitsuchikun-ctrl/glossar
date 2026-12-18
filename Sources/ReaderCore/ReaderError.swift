@@ -25,10 +25,13 @@ public enum ReaderError: Error, Sendable, Equatable {
     case noModelAccess
     /// Subscription tools (Claude Code, Codex, Gemini): not found on this Mac / not signed in / plan limit hit /
     /// found but couldn't start (the executable's name).
-    case toolNotInstalled(ProviderKind)
+    /// `name`: the bot's own name for a user-added bot (`.customTool`), when known.
+    case toolNotInstalled(ProviderKind, name: String? = nil)
     case toolNotSignedIn(ProviderKind)
     case toolLimitReached(ProviderKind)
     case toolNotLaunchable(String)
+    /// A command-line AI app couldn't reach its own server (network drop, VPN): the app's name.
+    case toolCouldntReachServer(String)
     /// Box and ask: the box holds no text and the chosen model can't see images.
     case areaNeedsVision
     /// Box and ask: the picture of the box couldn't be made, and the box holds no text.
@@ -73,14 +76,20 @@ public enum ReaderError: Error, Sendable, Equatable {
             "Answer was cut short."
         case .noModelAccess:
             "This API key can't use the chosen model. Pick another in Settings."
-        case .toolNotInstalled(let kind):
-            "\(kind.displayName) isn't installed on this Mac."
+        case .toolNotInstalled(let kind, let name):
+            if kind == .customTool {
+                name.map { "\($0) isn't on this Mac anymore." } ?? "This AI app isn't on this Mac anymore."
+            } else {
+                "\(kind.displayName) isn't installed on this Mac."
+            }
         case .toolNotSignedIn(let kind):
             kind.signInHint
         case .toolLimitReached(let kind):
             "\(kind.displayName) usage limit reached. Try again later."
         case .toolNotLaunchable(let name):
             "Couldn't start \(name)."
+        case .toolCouldntReachServer(let name):
+            "\(name) couldn't reach its server. Check your VPN or internet, then click Try Again."
         case .areaNeedsVision:
             "This model can't see images, and there's no text in the box. Choose a model that sees images in Settings."
         case .areaNotCaptured:

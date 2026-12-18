@@ -1,8 +1,6 @@
 import Foundation
 import UniformTypeIdentifiers
 
-// SHARED, FROZEN (Stage 5 Step 0). Word: Worker A (WordConverter.swift). EPUB: Worker B (EPUBConverter.swift).
-
 /// What kind of file was opened. Word and EPUB become PDF pages in memory on open (IDEAS §7, approach A), so every
 /// feature (quotes, highlights, Box and ask, bilingual, thumbnails, search) works unchanged.
 nonisolated enum SourceFormat: Sendable, Equatable {

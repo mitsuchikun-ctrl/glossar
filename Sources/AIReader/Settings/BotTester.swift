@@ -42,7 +42,7 @@ final class BotTester {
                 }
                 let trimmed = reply.trimmingCharacters(in: .whitespacesAndNewlines)
                 self?.results[recipe.id] = trimmed.isEmpty
-                    ? .failed(L10n.tr("It ran but sent no answer."))
+                    ? .failed(L10n.tr("It ran but sent no answer. Try again, or sign in to it."))
                     : .works
             } catch is CancellationError {
                 self?.results[recipe.id] = nil

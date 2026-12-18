@@ -1,7 +1,7 @@
 import AppKit
 import ReaderCore
 
-// OWNER: Stage 6 Worker 2 (Share export). Rich text for other apps: fixed black-on-white colors (never the
+// Rich text for other apps: fixed black-on-white colors (never the
 // sidebar's dynamic colors, which would paste as white text from Dark Mode), plain indents instead of text blocks,
 // so Word, Pages, Notes, Mail and Feishu Docs all keep bold, quotes, links and pictures.
 

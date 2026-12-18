@@ -1,10 +1,9 @@
 import Foundation
 import Observation
 
-// SHARED, FROZEN (Stage 2 Step 0). Contract: specs/stage2-interfaces.md §5.
 
 /// One topic session's memory (one per window tab group). Main actor, RAM only: never persisted.
-/// Which notes fit into a request is decided by the ContextBuilder (Worker B), not here.
+/// Which notes fit into a request is decided by the ContextBuilder, not here.
 @MainActor
 @Observable
 public final class SessionMemory {

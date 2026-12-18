@@ -32,7 +32,7 @@ public enum SubscriptionTool: Sendable, CaseIterable, Equatable {
     public var suggestedModels: [String] {
         switch self {
         case .claudeCode: ["sonnet", ProviderKind.claudeDefaultModel, "claude-opus-5-5", "claude-haiku-5-5"]
-        case .codex: ["gpt-5.6-terra", "gpt-6-luna", "gpt-5.6-luna"]   // ChatGPT Free plan models
+        case .codex: ["gpt-5.6-terra", "gpt-6-luna", "gpt-5.6-luna"] // ChatGPT Free plan models
         case .gemini: ["gemini-4-hydrogen-high", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-low"]
         }
     }
@@ -44,7 +44,7 @@ public enum SubscriptionTool: Sendable, CaseIterable, Equatable {
         return suggestedModels[i + 1]
     }
 
-    // MARK: Recipe (Stage 4: built-in bots are recipes too)
+    // MARK: Recipe (built-in bots are recipes too)
 
     /// "claudeCode", "codex", "gemini".
     public var recipeID: String {
@@ -151,7 +151,8 @@ public enum SubscriptionTool: Sendable, CaseIterable, Equatable {
     /// PATH for the child process: the inherited one plus the usual tool folders.
     public static func searchPath(existing: String?,
                                   home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String {
-        let extra = ["\(home.path)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+        let extra = ["\(home.path)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(home.path)/.npm-global/bin"]
+            + NodeLocator.nvmBinFolders(home: home) + ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
         var seen = Set<String>(), out: [String] = []
         for dir in (existing ?? "").split(separator: ":").map(String.init) + extra where !dir.isEmpty && seen.insert(dir).inserted {
             out.append(dir)
@@ -176,6 +177,9 @@ public enum SubscriptionTool: Sendable, CaseIterable, Equatable {
         }
         return parts.joined(separator: "\n\n")
     }
+
+    /// First lines of every agy prompt: answer in the reply, don't write a plan file.
+    static let geminiAnswerRule = "Answer directly in chat, in plain text. Never write a plan or any file.\n\n"
 
     /// Rules and conversation as one text, for tools with no separate system prompt.
     static func fullPrompt(_ request: ModelRequest) -> String {
@@ -242,8 +246,10 @@ public enum SubscriptionTool: Sendable, CaseIterable, Equatable {
                             "--ignore-user-config", "--ignore-rules", "--json"] + imageArgs + ["-C", workDirectory.path, "-"],
                 stdin: prompt, workingDirectory: workDirectory, timeout: timeout)
         case .gemini:
-            // plan mode = read-only. Never --dangerously-skip-permissions.
-            let prompt = Self.fullPrompt(request)
+            // plan mode = the only mode that can't change files (default and --sandbox both let agy write files in
+            // print mode, checked 2026-12-17). Plan mode alone once made agy write implementation_plan.md instead
+            // of answering a short prompt, so the prompt says to answer in chat. Never --dangerously-skip-permissions.
+            let prompt = Self.geminiAnswerRule + Self.fullPrompt(request)
             guard prompt.utf8.count <= Self.maxArgumentBytes else { throw ReaderError.contextTooLong }
             return SubprocessSpec(
                 executable: executable,

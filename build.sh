@@ -17,9 +17,9 @@ CMD="${1:-release}"
 network_guard() {
     # C14: URLSession (and raw sockets) only under ReaderCore/Providers.
     local hits
-    # Exception (Stage 5/6): the EPUB and web-page renderers (Convert/EPUB*, Convert/Web*) may use WKWebView,
+    # Exception: the EPUB and web-page renderers (Convert/EPUB*, Convert/Web*) may use WKWebView,
     # offline only (they must block every non-local request); no other network API is allowed there.
-    # Exception (Stage 7): Update/GitHubUpdateChecker.swift may use URLSession (one GET to GitHub's latest-release
+    # Exception: Update/GitHubUpdateChecker.swift may use URLSession (one GET to GitHub's latest-release
     # API, only when the user clicks Check for Updates).
     hits=$(grep -rnE 'URLSession|import Network|NWConnection|CFNetwork|WKWebView|NSURLConnection' Sources Extensions \
         | grep -v '^Sources/ReaderCore/Providers/' \
@@ -52,7 +52,7 @@ build_app() {
     fi
     # Warnings in our own code fail the build (C1).
     local warnings
-    # Share extension (Stage 6): its own executable, wrapped into an .appex below.
+    # Share extension: its own executable, wrapped into an .appex below.
     if ! swift build -c "$swiftcfg" --product GlossarShare >> "$log" 2>&1; then
         grep -E 'error:' "$log" | head -40 >&2
         echo "error: swift build of the Share extension failed (full log: $log)" >&2

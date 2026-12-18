@@ -2,9 +2,6 @@ import Foundation
 import Observation
 import ReaderCore
 
-// SHARED SIGNATURES (Stage 6 Step 0), implementation: Worker 1. Worker 2 reads `notes(forDocumentAt:)`,
-// `vocabulary`, `noteFileURL(forDocumentNamed:)`.
-
 /// Saved notes per document (one Markdown file each) and the vocabulary list.
 ///
 /// The Markdown files in `~/Documents/Glossar Notes/` are written for the user (Obsidian, Typora…); the app
@@ -70,6 +67,12 @@ final class NoteStore {
         persistNotes(touching: note)
     }
 
+    /// The pin clicked again: removes the note that `contains` finds.
+    func unsave(_ note: SavedNote) {
+        guard let saved = all.first(where: { Self.isSame($0, note) }) else { return }
+        delete(saved)
+    }
+
     /// Deletes a note; returns where it was, so Undo can put it back in place.
     @discardableResult
     func delete(_ note: SavedNote) -> Int? {
@@ -101,13 +104,22 @@ final class NoteStore {
         }
     }
 
+    func removeVocabulary(_ term: String) {
+        guard hasVocabulary(term) else { return }
+        vocabulary.removeAll { Self.key($0.term) == Self.key(term) }
+        Task { [weak self] in
+            await self?.loaded()
+            self?.writeVocabulary()
+        }
+    }
+
     private func writeVocabulary() {
         let json = Self.encode(vocabulary)
         let markdown = NotesMarkdown.vocabulary(vocabulary)
-        let folder = Self.notesFolder, data = Self.dataFolder
+        let folder = Self.notesFolder, data = Self.dataFolder, remember = !LaunchOptions.isDemo
         writer.async {
             Self.write(json, to: data.appendingPathComponent("vocabulary.json"))
-            Self.writeMarkdown(Data(markdown.utf8), to: folder.appendingPathComponent("Vocabulary.md"))
+            Self.writeMarkdown(Data(markdown.utf8), to: folder.appendingPathComponent("Vocabulary.md"), remember: remember)
         }
     }
 
@@ -121,9 +133,15 @@ final class NoteStore {
 
     /// `~/Documents/Glossar Notes/` (created when the first note is saved).
     static var notesFolder: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        // A demo run never touches the user's real notes (C20): saving, unpinning and deleting stay in a temp folder.
+        if LaunchOptions.isDemo { return demoFolder.appendingPathComponent("Glossar Notes", isDirectory: true) }
+        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Glossar Notes", isDirectory: true)
     }
+
+    /// One temporary folder per demo run.
+    private static let demoFolder: URL = FileManager.default.temporaryDirectory
+        .appendingPathComponent("Glossar-demo-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
 
     // MARK: Private
 
@@ -141,19 +159,22 @@ final class NoteStore {
         // Two documents with the same name (any case) share one file; it lists both.
         let mine = all.filter { NoteRules.sharesNotesFile($0.documentName, note.documentName) }
         let markdown = mine.isEmpty ? nil : NotesMarkdown.document(mine, title: mine[0].documentName)
-        let data = Self.dataFolder
+        let data = Self.dataFolder, remember = !LaunchOptions.isDemo
         writer.async {
             Self.write(json, to: data.appendingPathComponent("notes.json"))
             if let markdown {
-                Self.writeMarkdown(Data(markdown.utf8), to: fileURL)
+                Self.writeMarkdown(Data(markdown.utf8), to: fileURL, remember: remember)
             } else {
-                try? FileManager.default.removeItem(at: fileURL) // the last note of this document was deleted
+                // The last note of this document was deleted: the file goes to the Trash, never away for good,
+                // so anything the user added in Obsidian or Typora can be recovered.
+                try? FileManager.default.trashItem(at: fileURL, resultingItemURL: nil)
             }
         }
     }
 
     private static var dataFolder: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        if LaunchOptions.isDemo { return demoFolder.appendingPathComponent("Notes", isDirectory: true) }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Glossar/Notes", isDirectory: true)
     }
 
@@ -171,7 +192,7 @@ final class NoteStore {
 
     /// Writes a note's Markdown file. If the user edited the file since Glossar last wrote it (e.g. in Obsidian), their
     /// version is kept as "<name> (edited <date>).md" first.
-    nonisolated private static func writeMarkdown(_ data: Data, to url: URL) {
+    nonisolated private static func writeMarkdown(_ data: Data, to url: URL, remember: Bool) {
         let key = "notes.lastWritten.\(url.path.lowercased())" // one file on a case-insensitive disk
         if let existing = try? Data(contentsOf: url),
            let last = UserDefaults.standard.string(forKey: key), last != Self.digest(existing) {
@@ -181,7 +202,7 @@ final class NoteStore {
                 .appendingPathComponent("\(name) (edited \(stamp)).md"))
         }
         write(data, to: url)
-        UserDefaults.standard.set(digest(data), forKey: key)
+        if remember { UserDefaults.standard.set(digest(data), forKey: key) } // C20
     }
 
     nonisolated private static func digest(_ data: Data) -> String {

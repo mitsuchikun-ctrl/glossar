@@ -1,6 +1,5 @@
 import Foundation
 
-// SHARED, FROZEN in Stage 7 (Step 0). Contract: specs/stage7-interfaces.md §2.
 // Plain data for the "Set up AI" helper. No UI text here: the app maps these values to L10n.tr literals,
 // so every user-visible string stays checkable by scripts/check_l10n.py. Nothing in this file runs anything.
 
@@ -9,7 +8,7 @@ import Foundation
 /// An AI plan the user pays for, as people know it (not the tool's name). The helper asks
 /// "Which AI plan do you pay for?" and Glossar maps the plan to the tool that uses it.
 public enum AIPlan: String, CaseIterable, Sendable, Codable, Hashable {
-    case chatGPT, claude, gemini, grok
+    case chatGPT, claude, gemini, grok, doubao
 
     /// Brand name shown only in the helper's plan step (U20). Not translated.
     public var displayName: String {
@@ -18,6 +17,7 @@ public enum AIPlan: String, CaseIterable, Sendable, Codable, Hashable {
         case .claude: "Claude"
         case .gemini: "Gemini"
         case .grok: "Grok"
+        case .doubao: "Doubao"
         }
     }
 
@@ -27,25 +27,12 @@ public enum AIPlan: String, CaseIterable, Sendable, Codable, Hashable {
         case .chatGPT: .codex
         case .claude: .claudeCode
         case .gemini: .gemini
-        case .grok: nil
+        case .grok, .doubao: nil // Doubao runs as a catalog recipe (AIAppCatalog "doubao-cli"), not a built-in tool
         }
     }
-
-    /// Hand-checked plans are offered directly; the rest only under Advanced.
-    public var check: PlanCheckStatus {
-        self == .grok ? .notHandChecked : .handChecked
-    }
-
-    /// The plans the helper offers directly, in order.
-    public static var handChecked: [AIPlan] { allCases.filter { $0.check == .handChecked } }
 }
 
-public enum PlanCheckStatus: Sendable, Equatable {
-    case handChecked
-    case notHandChecked
-}
-
-// MARK: How a plan is connected (data only; W3's PlanConnector carries it out)
+// MARK: How a plan is connected (data only; PlanConnector carries it out)
 
 /// How the tool gets onto this Mac. Every method is the vendor's official one.
 public enum InstallMethod: Sendable, Equatable {
@@ -68,7 +55,7 @@ public enum LoginMethod: Sendable, Equatable {
     case notAvailable
 }
 
-/// Everything needed to connect one plan, as data. `PlanConnectDescription.make(for:)` gives them (W3 fills in
+/// Everything needed to connect one plan, as data. `PlanConnectDescription.make(for:)` gives them (the Connect engine fills in
 /// the hand-checked values).
 public struct PlanConnectDescription: Sendable, Equatable {
     public var plan: AIPlan
@@ -93,7 +80,7 @@ public struct PlanConnectDescription: Sendable, Equatable {
 
 // MARK: Connect progress
 
-/// One step of Connect, in order. The helper shows one plain line per step (W2 maps them).
+/// One step of Connect, in order. The helper shows one plain line per step (the guide maps them).
 public enum ConnectStep: Sendable, Equatable {
     /// Looking at what is already on this Mac.
     case checking
@@ -108,7 +95,7 @@ public enum ConnectStep: Sendable, Equatable {
     case failed(ConnectFailure)
 }
 
-/// Why Connect stopped. Each maps to one line saying what to do, with Try Again (W2).
+/// Why Connect stopped. Each maps to one line saying what to do, with Try Again.
 public enum ConnectFailure: Sendable, Equatable {
     case planNotSupported
     case installFailed(detail: String)
@@ -156,8 +143,19 @@ public protocol CommandRunner: Sendable {
     func run(_ spec: SubprocessSpec) async throws -> CommandResult
     /// Opens a web page in the user's browser.
     func openInBrowser(_ url: URL) async throws
+    /// Like `run`, but each output line is handed over as it arrives (a sign-in's QR code must show at once).
+    /// The default runs to the end, then delivers the lines.
+    func runStreaming(_ spec: SubprocessSpec, onLine: @escaping @Sendable (String) -> Void) async throws -> CommandResult
     func isExecutable(_ path: String) -> Bool
     func fileExists(_ path: String) -> Bool
+}
+
+extension CommandRunner {
+    public func runStreaming(_ spec: SubprocessSpec, onLine: @escaping @Sendable (String) -> Void) async throws -> CommandResult {
+        let result = try await run(spec)
+        result.stdout.split(separator: "\n", omittingEmptySubsequences: false).forEach { onLine(String($0)) }
+        return result
+    }
 }
 
 /// Connects a plan: install if needed → login in the browser → quiet test. Events end with `.ready` or `.failed`.
@@ -181,7 +179,7 @@ public struct MacCapability: Sendable, Equatable {
     }
 }
 
-/// The local-model verdict. The app turns `tier` into a plain sentence (W2); `suggestedSize` is a model size
+/// The local-model verdict. The app turns `tier` into a plain sentence; `suggestedSize` is a model size
 /// label such as "4–8B" (not translated).
 public struct LocalModelAdvice: Sendable, Equatable {
     public enum Tier: Sendable, Equatable, CaseIterable {

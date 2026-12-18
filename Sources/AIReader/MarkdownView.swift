@@ -11,6 +11,11 @@ struct MarkdownView: View {
     /// user selects are reported here (they become the quote in the input).
     var onSelect: ((String) -> Void)?
 
+    /// Height of the streaming layout, measured. When the answer finishes and the selectable text view takes over, the
+    /// block keeps this height for a moment, then eases to its own: the swap itself never moves what is below.
+    @State private var streamedHeight: CGFloat?
+    @State private var released = false
+
     /// Chinese text needs more air between lines than Latin text.
     private var answerLineSpacing: CGFloat {
         text.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) } ? 5 : 3
@@ -55,6 +60,14 @@ struct MarkdownView: View {
         }
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { if onSelect == nil { streamedHeight = $0 } }
+        .frame(minHeight: onSelect != nil && !released ? streamedHeight : nil, alignment: .top)
+        .task(id: onSelect != nil) {
+            guard onSelect != nil else { released = false; return }
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.quick) { released = true }
+        }
         .pointerStyle(onSelect == nil && text.contains(QuoteLink.scheme + ":") ? .link : nil)
         .environment(\.openURL, OpenURLAction { url in
             if let index = QuoteLink.segmentIndex(from: url) {

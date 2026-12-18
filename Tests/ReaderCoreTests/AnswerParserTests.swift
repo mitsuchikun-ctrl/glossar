@@ -131,10 +131,6 @@ import Testing
         #expect(!texts(a).joined().contains("[["))
     }
 
-    @Test func strippingMemoryForHistory() {
-        #expect(AnswerParser.strippingMemory("Answer [[p.1: q q q]].\n<memory>\n- a\n</memory>\n") == "Answer [[p.1: q q q]].")
-    }
-
     // MARK: Markdown
 
     @Test func markdownLinksVerifiedQuotesOnly() {

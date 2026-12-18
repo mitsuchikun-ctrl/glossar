@@ -1,6 +1,6 @@
 import Foundation
 
-// OWNER: Stage 6 Worker 2 (Share export). Plain HTML for "Copy as Rich Text": no fonts or colors, so it pastes
+// Plain HTML for "Copy as Rich Text": no fonts or colors, so it pastes
 // cleanly into Feishu Docs, Word, Pages and mail (headings, bold, links, quotes, lists, tables, pictures).
 
 public enum ShareHTML {

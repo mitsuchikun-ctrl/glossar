@@ -1,7 +1,5 @@
 import Foundation
 
-// OWNER: Stage 7 Worker 3 (Connect engine). Contract: specs/stage7-interfaces.md §2.
-//
 // Official sources, checked 2026-12-11 (every install and login value below comes from these pages):
 // - Claude Code: install  `curl -fsSL https://claude.ai/install.sh | bash` (native installer, no Node needed);
 //   login `claude auth login` opens the browser; `claude auth status` exits 0 when logged in.
@@ -42,15 +40,22 @@ extension PlanConnectDescription {
                 loginPage: URL(string: "https://antigravity.google/download")!)
         case .grok:
             return PlanConnectDescription(plan: plan, tool: nil, install: .notAvailable, login: .notAvailable, loginPage: nil)
+        case .doubao:
+            // Official page: https://www.doubao.com/work/docs/zh-cn/doubao-cli (`npm install -g '@bytedance/doubao-cli'`,
+            // needs Node.js 18+; `doubao login` shows a QR code; `doubao auth status --verify`). Needs a real-account
+            // test by the owner. Runs through `PlanConnector.driveDoubao`.
+            return PlanConnectDescription(
+                plan: plan, tool: nil, install: .npmPackage(name: "@bytedance/doubao-cli"),
+                login: .toolCommand(arguments: ["login"]), loginPage: URL(string: "https://www.doubao.com/")!)
         }
     }
 }
 
-// MARK: Stop, milestones, password hint, recovery (Stage 7 round 1; additive: no existing member changed)
+// MARK: Stop, milestones, password hint, recovery
 
 /// Asks a running connect to stop safely. A running install step is never killed (that could leave a half-installed
 /// tool): it finishes, then the connect ends with `ConnectMilestone.stopped`. Login waits and the test stop at once.
-public final class ConnectStopToken: @unchecked Sendable {   // all state is behind `lock`
+public final class ConnectStopToken: @unchecked Sendable { // all state is behind `lock`
     private let lock = NSLock()
     private var requested = false
     private var handlers: [Int: @Sendable () -> Void] = [:]
@@ -88,6 +93,10 @@ public enum ConnectMilestone: Sendable, Equatable {
     case downloadPageOpened
     /// Gemini: the app (or its tool) is on this Mac. Step: `.waitingForLogin`.
     case appFound
+    /// Doubao: the system installer for Node.js is open; the user clicks through it. Step: `.installing`.
+    case systemInstallerOpened
+    /// A sign-in code (QR) the tool printed, as monospaced text to show. Step: `.waitingForLogin`.
+    case signInCode(String)
     /// The plan's login now looks done. Step: `.waitingForLogin`; `.testing` follows.
     case loggedIn
     /// The wait for the app (step `.installing`, then `.failed(.installFailed)`) or for the login (step
@@ -101,7 +110,7 @@ public enum ConnectMilestone: Sendable, Equatable {
 
 extension ConnectProgress {
     /// Set on the extra events described by `ConnectMilestone`; nil otherwise. (Stored in a side field so the
-    /// frozen memberwise `init(plan:step:)` still works.)
+    /// memberwise `init(plan:step:)` still works.)
     public init(plan: AIPlan, step: ConnectStep, milestone: ConnectMilestone?) {
         self.init(plan: plan, step: step)
         self.milestone = milestone
@@ -243,10 +252,10 @@ public struct PlanConnector: StoppablePlanConnecting {
         tool.looksSignedIn(home: home, fileExists: runner.fileExists)
     }
 
-    private func halted(_ stop: ConnectStopToken) -> Bool { Task.isCancelled || stop.isRequested }
+    func halted(_ stop: ConnectStopToken) -> Bool { Task.isCancelled || stop.isRequested }
 
     /// Runs `work` so that a stop request (or cancelling the caller) cancels it at once.
-    private func interruptible<T: Sendable>(_ stop: ConnectStopToken,
+    func interruptible<T: Sendable>(_ stop: ConnectStopToken,
                                             _ work: @escaping @Sendable () async throws -> T) async throws -> T {
         let task = Task { try await work() }
         let id = stop.observe { task.cancel() }
@@ -254,10 +263,10 @@ public struct PlanConnector: StoppablePlanConnecting {
         return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
 
-    private enum PollResult { case met, timedOut, stopped }
+    enum PollResult { case met, timedOut, stopped }
 
     /// Calls `check` every poll interval until it is true, the time is up, or a stop is requested.
-    private func poll(timeout: TimeInterval, stop: ConnectStopToken, _ check: () -> Bool) async -> PollResult {
+    func poll(timeout: TimeInterval, stop: ConnectStopToken, _ check: () -> Bool) async -> PollResult {
         let interval = timing.pollInterval
         let nap = sleep
         let rounds = max(1, Int(timeout / max(interval, 0.001)))
@@ -277,12 +286,13 @@ public struct PlanConnector: StoppablePlanConnecting {
         func reportStop() { if stop.isRequested { emit(.failed(.installCancelled), .stopped) } }
         let description = PlanConnectDescription.make(for: plan)
         emit(.checking, nil)
+        if plan == .doubao { return await driveDoubao(description, stop: stop, emit: emit) }
         guard let tool = description.tool else { return emit(.failed(.planNotSupported), nil) }
 
         var found = locate(tool)
         if found == nil {
             let failure = await install(description, tool: tool, stop: stop, emit: emit)
-            if halted(stop) { return reportStop() }   // the install (if any) finished completely before this point
+            if halted(stop) { return reportStop() } // the install (if any) finished completely before this point
             if let failure { return emit(.failed(failure), nil) }
             found = locate(tool)
             guard found != nil else {
@@ -310,7 +320,7 @@ public struct PlanConnector: StoppablePlanConnecting {
         if case .notAvailable = d.install { return .planNotSupported }
         let free = freeDiskGB()
         if free > 0 && free < Self.installDiskGB { return .notEnoughDisk(neededGB: Self.installDiskGB) }
-        if halted(stop) { return nil }   // before anything started
+        if halted(stop) { return nil } // before anything started
         emit(.installing(fraction: nil), nil)
         let temp = FileManager.default.temporaryDirectory
         let runner = self.runner
@@ -451,7 +461,7 @@ public struct PlanConnector: StoppablePlanConnecting {
                 let lower = text.lowercased()
                 needsLogin = ["not logged in", "please run /login", "log in", "login required", "401", "unauthorized"]
                     .contains { lower.contains($0) }
-                if needsLogin { break }   // another model won't help
+                if needsLogin { break } // another model won't help
             } catch is CancellationError {
                 return nil
             } catch ReaderError.timeout {
@@ -473,6 +483,16 @@ public struct ProcessCommandRunner: CommandRunner {
         var out = ""
         do {
             for try await line in ProcessRunner().launch(spec) { out += line + "\n" }
+            return CommandResult(exitCode: 0, stdout: out)
+        } catch let failure as SubprocessFailure {
+            return CommandResult(exitCode: failure.exitCode, stdout: out, stderr: failure.stderr)
+        }
+    }
+
+    public func runStreaming(_ spec: SubprocessSpec, onLine: @escaping @Sendable (String) -> Void) async throws -> CommandResult {
+        var out = ""
+        do {
+            for try await line in ProcessRunner().launch(spec) { out += line + "\n"; onLine(line) }
             return CommandResult(exitCode: 0, stdout: out)
         } catch let failure as SubprocessFailure {
             return CommandResult(exitCode: failure.exitCode, stdout: out, stderr: failure.stderr)

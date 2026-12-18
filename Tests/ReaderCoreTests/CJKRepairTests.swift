@@ -12,9 +12,9 @@ import Testing
             #expect(mapped != nil, "U+\(String(value, radix: 16))")
             if let mapped { #expect((0x3400...0x9FFF).contains(mapped)) }
         }
-        #expect(PDFToUnicodeRepair.ideograph(for: 0x2F00) == 0x4E00)  // ⼀ → 一
-        #expect(PDFToUnicodeRepair.ideograph(for: 0x2F42) == 0x6587)  // ⽂ → 文
-        #expect(PDFToUnicodeRepair.ideograph(for: 0x2FD6) == nil)     // unassigned
+        #expect(PDFToUnicodeRepair.ideograph(for: 0x2F00) == 0x4E00) // ⼀ → 一
+        #expect(PDFToUnicodeRepair.ideograph(for: 0x2F42) == 0x6587) // ⽂ → 文
+        #expect(PDFToUnicodeRepair.ideograph(for: 0x2FD6) == nil) // unassigned
     }
 
     @Test func supplementSimplifiedForms() {
@@ -52,13 +52,13 @@ import Testing
         endbfrange
         """
         let fixed = PDFToUnicodeRepair.repairedCMap(cmap) ?? ""
-        #expect(fixed.contains("<0003> <8f66>"))       // ⻋ → 车
-        #expect(fixed.contains("<0004> <4e006587>"))   // ⼀⽂ → 一文 (multi-unit destination)
-        #expect(fixed.contains("<54> <54> <8d70>"))    // ⾛⾜⾝ range → 走 足 身
+        #expect(fixed.contains("<0003> <8f66>")) // ⻋ → 车
+        #expect(fixed.contains("<0004> <4e006587>")) // ⼀⽂ → 一文 (multi-unit destination)
+        #expect(fixed.contains("<54> <54> <8d70>")) // ⾛⾜⾝ range → 走 足 身
         #expect(fixed.contains("<55> <55> <8db3>"))
         #expect(fixed.contains("<56> <56> <8eab>"))
-        #expect(fixed.contains("<10> <11> [<95e8> <0041>]"))  // array form
-        #expect(fixed.contains("<20><22><0061>"))      // untouched range kept as written
+        #expect(fixed.contains("<10> <11> [<95e8> <0041>]")) // array form
+        #expect(fixed.contains("<20><22><0061>")) // untouched range kept as written
         #expect(fixed.contains("5 beginbfrange"))
         #expect(!fixed.lowercased().contains("<2e") && !fixed.lowercased().contains("<2f"))
     }

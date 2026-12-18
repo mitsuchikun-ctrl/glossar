@@ -19,6 +19,5 @@ extension L10nZhHans {
         "This page needs a login; save it as PDF from your browser instead.": "此网页需要登录；请在浏览器中将其存储为 PDF 后再打开。",
         "No article text was found on this page. Web apps and feeds can\u{2019}t be opened; news, blogs and reports work best.": "此网页中未找到文章正文。网页应用和信息流无法打开；新闻、博客和报告效果最好。",
         "This page couldn\u{2019}t be laid out into pages.": "无法将此网页排版为页面。",
-        "Open in Glossar": "在 Glossar 中打开",
     ]
 }

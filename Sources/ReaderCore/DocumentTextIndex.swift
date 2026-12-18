@@ -36,6 +36,8 @@ public actor DocumentTextIndex {
     /// Page indexes, least recently used first.
     private var pageOrder: [Int] = []
     private var outlineCache: [OutlineEntry]?
+    /// Words read from scanned pages (v0.4): used in place of the page's own (empty) text. Set by `setRecognizedText`.
+    private var recognized: [Int: String] = [:]
 
     public init(data: Data) {
         source = .data(data)
@@ -63,6 +65,22 @@ public actor DocumentTextIndex {
         return (t?.isEmpty == false) ? t : nil
     }
 
+    /// A scanned page was read: this is its text from now on (search, quotes and the AI's context all use it). Pass the
+    /// text exactly as PDFKit reports it for the page that is shown, so character positions match.
+    public func setRecognizedText(_ text: String, forPage index: Int) {
+        recognized[index] = text
+        pageCache[index] = nil
+        if let i = pageOrder.lastIndex(of: index) { pageOrder.remove(at: i) }
+    }
+
+    /// Which pages have no text of their own (the scan reader's input), read from this copy of the document.
+    public func pagesWithText() -> [Bool] {
+        guard let document, !document.isLocked else { return [] }
+        return (0..<document.pageCount).map { i in
+            !(document.page(at: i)?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
     public func pageText(_ index: Int) -> String? {
         if let cached = pageCache[index] {
             if let i = pageOrder.lastIndex(of: index) { pageOrder.remove(at: i) }
@@ -70,7 +88,7 @@ public actor DocumentTextIndex {
             return cached
         }
         guard let document, index >= 0, index < document.pageCount, let page = document.page(at: index) else { return nil }
-        let text = page.string ?? ""
+        let text = recognized[index] ?? page.string ?? ""
         pageCache[index] = text
         pageOrder.append(index)
         if pageOrder.count > Self.pageCacheLimit {
@@ -87,7 +105,7 @@ public actor DocumentTextIndex {
         out.reserveCapacity(document.pageCount)
         for i in 0..<document.pageCount {
             if Task.isCancelled { return out }
-            out.append(document.page(at: i)?.string ?? "")
+            out.append(recognized[i] ?? document.page(at: i)?.string ?? "")
             if i % 8 == 7 { await Task.yield() }
         }
         return out

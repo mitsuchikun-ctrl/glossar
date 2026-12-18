@@ -1,8 +1,6 @@
 import CoreGraphics
 import Foundation
 
-// SHARED, FROZEN (Stage 3 Step 0). Contract: specs/stage3-interfaces.md §1. Change only via the Code Lead.
-
 /// One picture sent to the model with a request (Box and ask: the page with the user's box drawn on it).
 public struct ImageAttachment: Sendable, Equatable, Hashable {
     /// Longest side, in pixels, an attachment should have (Claude's recommended maximum; fine for GPT/Gemini/Qwen VL).

@@ -2,7 +2,7 @@ import AppKit
 import Observation
 import SwiftUI
 
-// OWNER: Stage 7 Worker 1 (Guide layer). The views the guide controller hosts.
+// The views the guide controller hosts.
 
 /// Pointer + ring, drawn with Core Animation (no SwiftUI: a hosting view in this full-window panel looped
 /// AppKit's constraint pass). Never takes clicks, hidden from VoiceOver (the label carries the words). Only small
@@ -21,21 +21,52 @@ final class GuidePointerView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         setAccessibilityElement(false)
-        let accent = NSColor.controlAccentColor.cgColor
         ringLayer.fillColor = nil
-        ringLayer.strokeColor = accent
         ringLayer.lineWidth = 2
         let dot = CGPath(ellipseIn: CGRect(x: -7, y: -7, width: 14, height: 14), transform: nil)
         pulseLayer.path = dot
-        pulseLayer.fillColor = NSColor.controlAccentColor.withAlphaComponent(0.35).cgColor
         dotLayer.path = dot
-        dotLayer.fillColor = accent
         dotLayer.strokeColor = NSColor.white.cgColor
         dotLayer.lineWidth = 2
         dotLayer.shadowOpacity = 0.2
         dotLayer.shadowRadius = 2
         dotLayer.shadowOffset = CGSize(width: 0, height: -1)
         for sub in [ringLayer, pulseLayer, dotLayer] { layer?.addSublayer(sub); sub.opacity = 0 }
+        applyColors()
+    }
+
+    /// The accent colour is a System Settings choice that can change while the guide is open: listen only while
+    /// this view is on screen.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let accentObserver { NotificationCenter.default.removeObserver(accentObserver) }
+        accentObserver = nil
+        guard window != nil else { return }
+        applyColors()
+        accentObserver = NotificationCenter.default.addObserver(
+            forName: NSColor.systemColorsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyColors() }
+        }
+    }
+
+    private var accentObserver: (any NSObjectProtocol)?
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColors()
+    }
+
+    /// Layers hold fixed CGColors: resolve the accent for the current appearance (Light/Dark) again on every change.
+    private func applyColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let accent = NSColor.controlAccentColor
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            ringLayer.strokeColor = accent.cgColor
+            pulseLayer.fillColor = accent.withAlphaComponent(0.35).cgColor
+            dotLayer.fillColor = accent.cgColor
+            CATransaction.commit()
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -116,71 +147,89 @@ struct GuideLabelView: View {
     let model: HelperModel
 
     static let width: CGFloat = 300
-    /// Reading-tour stops (ids start with `tour.`) are the only ones that count "1 of 5".
-    private func counter(for stop: HelperStop) -> (index: Int, count: Int)? {
-        let tour = model.stops.filter { $0.id.hasPrefix("tour.") }
-        guard let at = tour.firstIndex(where: { $0.id == stop.id }) else { return nil }
-        return (at + 1, tour.count)
-    }
-
     var body: some View {
         if let stop = model.currentStop {
-            // Only a guide's real last stop shows Continue / Done (a branch not chosen yet makes the list look shorter).
-            let isLast = stop.id == "done" || stop.id == "tour.ready"
-            let count = counter(for: stop)
-            VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        if stop.isDone {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
-                                .accessibilityHidden(true)
-                        }
-                        Text(stop.instruction)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.primary)
-                        Spacer(minLength: 8)
-                        if let count {
-                            Text(L10n.tr("%d of %d", count.index, count.count))
-                                .font(.system(size: 13)).foregroundStyle(.secondary).monospacedDigit()
-                                .fixedSize()
-                        }
-                    }
-                    if !stop.tip.isEmpty {
-                        Text(stop.tip).font(.system(size: 13)).foregroundStyle(.secondary)
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(stop.tip.isEmpty ? stop.instruction : "\(stop.instruction). \(stop.tip)")
-
-                if stop.content != .none {
-                    HelperStepContentView(model: model, content: stop.content)
-                }
-
-                HStack(spacing: 12) {
-                    if !isLast {
-                        Button(model.skipTitle) { model.skip() }.quietAction()
-                    }
-                    if model.canGoBack {
-                        Button(L10n.tr("Back")) { model.back() }.quietAction()
-                    }
-                    Spacer(minLength: 0)
-                    if isLast {
-                        Button(model.lastButtonTitle) { model.pressLast() }.buttonStyle(.primaryAction)
-                    } else if stop.advancesOn == nil, stop.content == .none {
-                        Button(L10n.tr("Next")) { model.next() }.buttonStyle(.primaryAction)
-                    }
-                }
+            Group {
+                if model.isShowingTip { tipBody(stop) } else { guideBody(stop) }
             }
             .padding(14)
             .frame(width: Self.width, alignment: .leading)
-            .background { GuideMaterial() }
+            .background {
+                GuideMaterial()
+                // A faint tint so grey text keeps its contrast over the white page.
+                Color.primary.opacity(0.04)
+            }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5)
             }
             .accessibilityElement(children: .contain)
+        }
+    }
+
+    /// A one-time tip: one line and a small ✕.
+    private func tipBody(_ stop: HelperStop) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(stop.instruction)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button { TipCenter.shared.dismiss() } label: {
+                Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.tr("Close"))
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// A guide card: the line, an optional warning, the card's own buttons, then Skip / Back and the primary action.
+    private func guideBody(_ stop: HelperStop) -> some View {
+        let count = model.counter(for: stop)
+        return VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(stop.instruction)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Spacer(minLength: 8)
+                    if let count {
+                        Text(L10n.tr("%d of %d", count.index, count.count))
+                            .font(.system(size: 13)).foregroundStyle(Color.primary.opacity(0.7)).monospacedDigit()
+                            .fixedSize()
+                    }
+                }
+                if !stop.tip.isEmpty {
+                    Text(stop.tip).font(.system(size: 13)).foregroundStyle(Color.primary.opacity(0.75))
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(stop.tip.isEmpty ? stop.instruction : "\(stop.instruction). \(stop.tip)")
+
+            if stop.content != .none {
+                HelperStepContentView(model: model, stop: stop)
+            }
+
+            if !model.ownsButtons {
+                HStack(spacing: 12) {
+                    if !model.isLastStop {
+                        Button(model.skipTitle) { model.skip() }.quietAction()
+                    }
+                    if model.canGoBack {
+                        Button(L10n.tr("Back")) { model.back() }.quietAction()
+                    }
+                    Spacer(minLength: 0)
+                    if model.isLastStop {
+                        Button(model.lastButtonTitle) { model.pressLast() }.buttonStyle(.primaryAction)
+                    } else if stop.content == .none,
+                              stop.advancesOn == nil || stop.id.hasPrefix("tour.") || stop.id.hasPrefix("more.") {
+                        Button(L10n.tr("Next")) { model.next() }.buttonStyle(.primaryAction)
+                    }
+                }
+            }
         }
     }
 }
@@ -203,7 +252,7 @@ final class GuidePanel: NSPanel {
 }
 
 /// Hosting view for the label: first click works without focusing the panel; tells the controller when the
-/// label's fitted size changes (a new stop, W2's content growing).
+/// label's fitted size changes (a new stop, content growing).
 final class GuideHostingView<Content: View>: NSHostingView<Content> {
     var onSizeChange: (@MainActor () -> Void)?
 

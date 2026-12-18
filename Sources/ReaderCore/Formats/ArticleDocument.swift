@@ -1,6 +1,5 @@
 import Foundation
 
-// OWNER: Stage 6 Worker 3 (Web pages).
 
 /// The clean article as one standalone HTML file for layout into PDF pages: book-like CSS, header (title, byline,
 /// date, site), the body, and the original address at the end. No scripts, no remote references.
@@ -101,9 +100,9 @@ public enum ArticleCharset {
 
     static func encoding(named name: String) -> String.Encoding? {
         var n = name.lowercased()
-        if ["gb2312", "gbk", "x-gbk", "cp936", "gb_2312-80"].contains(n) { n = "gb18030" }  // GB18030 is a superset
+        if ["gb2312", "gbk", "x-gbk", "cp936", "gb_2312-80"].contains(n) { n = "gb18030" } // GB18030 is a superset
         if n == "utf8" { n = "utf-8" }
-        if ["iso-8859-1", "latin1", "us-ascii", "ascii"].contains(n) { n = "windows-1252" }  // what browsers do
+        if ["iso-8859-1", "latin1", "us-ascii", "ascii"].contains(n) { n = "windows-1252" } // what browsers do
         let cf = CFStringConvertIANACharSetNameToEncoding(n as CFString)
         guard cf != kCFStringEncodingInvalidId else { return nil }
         return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cf))

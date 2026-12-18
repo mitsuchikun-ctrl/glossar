@@ -2,8 +2,6 @@ import AppKit
 import PDFKit
 import SwiftUI
 
-// OWNER: Worker B (Stage 3). Keep the "L hook" (context menu item) as it is (specs/stage3-interfaces.md §4).
-
 /// PDFView that reports the first time it is on screen (launch-time probe).
 final class ProbePDFView: PDFView, NSViewToolTipOwner {
     /// Marks the temporary AI highlight annotations (never saved; see ReaderModel).
@@ -23,21 +21,48 @@ final class ProbePDFView: PDFView, NSViewToolTipOwner {
     private var tipTag: NSView.ToolTipTag?
 
     /// D6: the sidebar opening or closing (or a window resize) re-fits the page width. The top-left point of the
-    /// visible area is remembered before the change and put back right after, so the line being read stays put.
+    /// visible area is remembered before the change and put back once PDFKit has laid the pages out at the new width
+    /// (in `layout()`, not a main-actor turn later). During a live resize the first anchor is kept and used by every pass,
+    /// so the line being read does not drift. A scroll, key press or click by the user, or a different document, drops it.
+    private var pendingAnchor: (page: PDFPage, point: CGPoint)?
+    private var isRestoring = false
+
     override func setFrameSize(_ newSize: NSSize) {
         let widthChanges = abs(newSize.width - frame.width) > 0.5
-        let anchor: PDFDestination? = (widthChanges && document != nil && window != nil && frame.width > 0) ? currentDestination : nil
-        super.setFrameSize(newSize)
-        guard let anchor, let page = anchor.page else { return }
-        let point = anchor.point
-        // Next turn of the run loop, once PDFKit has re-fitted the scale for the new width.
-        Task { @MainActor [weak self] in
-            self?.go(to: PDFDestination(page: page, at: point))
+        if widthChanges, pendingAnchor == nil, document != nil, window != nil, frame.width > 0,
+           let anchor = currentDestination, let page = anchor.page {
+            pendingAnchor = (page, anchor.point)
         }
+        super.setFrameSize(newSize)
+        if pendingAnchor != nil { needsLayout = true }
+    }
+
+    override var document: PDFDocument? {
+        didSet { if document !== oldValue { pendingAnchor = nil } }
+    }
+
+    override func scrollWheel(with event: NSEvent) { pendingAnchor = nil; super.scrollWheel(with: event) }
+    override func mouseDown(with event: NSEvent) { pendingAnchor = nil; super.mouseDown(with: event) }
+
+    override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
+        restorePosition()
+        pendingAnchor = nil
+    }
+
+    private func restorePosition() {
+        guard let anchor = pendingAnchor, !isRestoring, anchor.page.document === document else { return }
+        isRestoring = true
+        go(to: PDFDestination(page: anchor.page, at: anchor.point))
+        isRestoring = false
     }
 
     override func layout() {
         super.layout()
+        if pendingAnchor != nil {
+            restorePosition()
+            if !inLiveResize { pendingAnchor = nil }
+        }
         if let tipHost, let tipTag { tipHost.removeToolTip(tipTag) }
         let host = documentView ?? self
         tipHost = host
@@ -53,6 +78,7 @@ final class ProbePDFView: PDFView, NSViewToolTipOwner {
     }
 
     override func keyDown(with event: NSEvent) {
+        pendingAnchor = nil
         guard let session else { return super.keyDown(with: event) }
         if event.keyCode == 53 { // Esc
             if session.canEscape { session.escape() } else { super.keyDown(with: event) }
@@ -68,13 +94,13 @@ final class ProbePDFView: PDFView, NSViewToolTipOwner {
         super.keyDown(with: event)
     }
 
-    /// L hook (keep, Worker B owns this file): right-click a page → "Read This Page Bilingual".
+    /// Right-click a page → "Read This Page Bilingual".
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event) ?? NSMenu()
         let p = convert(event.locationInWindow, from: nil)
         guard model != nil, let document, let page = page(for: p, nearest: true) else { return menu }
         let pageIndex = document.index(for: page)
-        // Stage 6 (Worker 1): right-click an AI highlight → Keep turns it into a saved note.
+        // right-click an AI highlight → Keep turns it into a saved note.
         let local = convert(p, to: page)
         if let model, let hit = page.annotations.first(where: { $0.userName == Self.aiHighlightMarker && $0.bounds.contains(local) && model.canKeep($0) }) {
             let keep = NSMenuItem(title: L10n.tr("Keep Highlight"), action: #selector(keepHighlight(_:)), keyEquivalent: "")

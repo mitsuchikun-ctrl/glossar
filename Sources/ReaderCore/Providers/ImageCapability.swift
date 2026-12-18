@@ -1,7 +1,5 @@
 import Foundation
 
-// OWNER: Worker I. Signatures frozen (specs/stage3-interfaces.md §1).
-
 /// Which models can see images (Box and ask). Pure data; no network here (discovery fetches, this parses).
 public enum ImageCapability {
     /// Whether `model` on `kind` accepts image input. `lmStudioVisionModels`: ids LM Studio's `/api/v0/models`
@@ -10,7 +8,7 @@ public enum ImageCapability {
     public static func supportsImages(kind: ProviderKind, model: String, lmStudioVisionModels: Set<String>? = nil) -> Bool {
         switch kind {
         case .claudeCode, .codexCLI: return true
-        case .geminiAgy: return false   // `agy --help` has no image option
+        case .geminiAgy: return false // `agy --help` has no image option
         case .claude: return isClaudeVision(model.isEmpty ? ProviderKind.claudeDefaultModel : model.lowercased())
         case .gemini: return !model.lowercased().contains("embed") && !model.isEmpty
         case .lmStudio:
@@ -19,15 +17,6 @@ public enum ImageCapability {
         default:
             return nameSaysVision(model.lowercased())
         }
-    }
-
-    /// Ids with `type: "vlm"` in an LM Studio `/api/v0/models` body. Malformed body → empty.
-    public static func parseLMStudioVisionModels(_ body: Data) -> Set<String> {
-        guard let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
-              let data = json["data"] as? [[String: Any]] else { return [] }
-        return Set(data.compactMap { item in
-            (item["type"] as? String) == "vlm" ? item["id"] as? String : nil
-        })
     }
 
     // MARK: Name lists

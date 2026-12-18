@@ -2,7 +2,6 @@ import AppKit
 import Foundation
 import ReaderCore
 
-// OWNER: Stage 5 Worker A.
 
 enum WordConverter {
     /// A .docx laid out as pages (A4 or Letter by the Mac's region), headings as the PDF outline.
@@ -82,7 +81,7 @@ nonisolated enum WordRenderer {
                 let line = layout.lineFragmentRect(forGlyphAt: placed, effectiveRange: nil)
                 container.size = CGSize(width: bodyWidth, height: max(bodyHeight, ceil(line.maxY) + 1))
                 range = layout.glyphRange(for: container)
-                guard range.length > 0 else { break }  // nothing TextKit can place at any size: stop, don't loop
+                guard range.length > 0 else { break } // nothing TextKit can place at any size: stop, don't loop
             }
             // TextKit also places a lone line or glyph that overflows the page (a 150 pt letter, a wide unbreakable
             // run) without stalling: shrink that page so nothing is clipped off its edges.
@@ -142,7 +141,7 @@ nonisolated enum WordRenderer {
                 cg.saveGState()
                 cg.translateBy(x: 0, y: page.size.height)
                 cg.scaleBy(x: 1, y: -1)
-                if p.scale < 1 {  // an oversized line: shrink around the top-left corner of the body
+                if p.scale < 1 { // an oversized line: shrink around the top-left corner of the body
                     cg.translateBy(x: origin.x, y: origin.y)
                     cg.scaleBy(x: p.scale, y: p.scale)
                     cg.translateBy(x: -origin.x, y: -origin.y)
@@ -302,7 +301,7 @@ nonisolated enum WordRenderer {
     private static func applyHeadingLook(_ text: NSMutableAttributedString, range: NSRange, size: CGFloat, bold: Bool, body: CGFloat) {
         text.enumerateAttribute(.font, in: range) { value, r, _ in
             let font = (value as? NSFont) ?? .systemFont(ofSize: body)
-            guard font.pointSize <= body + 0.5 else { return }  // direct formatting already makes it stand out
+            guard font.pointSize <= body + 0.5 else { return } // direct formatting already makes it stand out
             var descriptor = font.fontDescriptor
             if bold { descriptor = descriptor.withSymbolicTraits(descriptor.symbolicTraits.union(.bold)) }
             text.addAttribute(.font, value: NSFont(descriptor: descriptor, size: size) ?? font, range: r)

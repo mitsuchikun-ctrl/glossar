@@ -2,7 +2,7 @@ import AppKit
 import Observation
 import ReaderCore
 
-/// One "connect my AI plan" run, shown inside the Add AI Bot sheet (round 1). Drives ReaderCore's `PlanConnector`
+/// One "connect my AI plan" run, shown inside the Add AI Bot sheet. Drives ReaderCore's `PlanConnector`
 /// (a fake in `--demo` / `--demo-helper`, so nothing is installed and nothing real changes). On success it adds
 /// and uses the bot and tells the setup guide (`.aiConnected`, posted by `SettingsStore.useBot`).
 @MainActor @Observable
@@ -24,6 +24,10 @@ final class ConnectSession {
     private(set) var state: State = .idle
     /// Whether the step now running may show the Mac's own password window.
     private(set) var mayAskForPassword = false
+    /// A sign-in QR code the app printed (Doubao), as monospaced text; nil when there is none.
+    private(set) var signInCode: String?
+    /// The Node.js installer is open and waiting for the user.
+    private(set) var installerOpen = false
 
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var lastPlan: AIPlan?
@@ -52,6 +56,7 @@ final class ConnectSession {
         guard !isRunning else { return }
         state = .idle
         stoppedMessage = nil
+        signInCode = nil
     }
 
     func connect(_ plan: AIPlan) {
@@ -60,6 +65,8 @@ final class ConnectSession {
         lastPlan = plan
         mayAskForPassword = false
         stoppedMessage = nil
+        signInCode = nil
+        installerOpen = false
         stopToken = ConnectStopToken()
         let token = stopToken
         state = .running(message: L10n.tr("Looking at this Mac\u{2026}"), fraction: nil)
@@ -99,6 +106,7 @@ final class ConnectSession {
     private func apply(_ progress: ConnectProgress) async {
         let plan = progress.plan
         mayAskForPassword = progress.step.mayAskForMacPassword
+        installerOpen = false
         switch progress.milestone {
         case .stopped:
             state = .idle
@@ -109,6 +117,14 @@ final class ConnectSession {
             return
         case .appFound:
             state = .needsUser(message: L10n.tr("The Gemini app is here. Open it and log in with Google."))
+            return
+        case .systemInstallerOpened:
+            installerOpen = true
+            state = .needsUser(message: L10n.tr("The Node.js installer is open. Follow it, then come back."))
+            return
+        case .signInCode(let code):
+            signInCode = code
+            state = .needsUser(message: L10n.tr("Scan the code with %@.", plan.displayName))
             return
         case .loggedIn:
             state = .running(message: L10n.tr("Logged in."), fraction: nil)
@@ -125,9 +141,11 @@ final class ConnectSession {
         case .installing(let fraction):
             state = .running(message: L10n.tr("Getting it ready\u{2026}"), fraction: fraction)
         case .waitingForLogin:
-            state = .needsUser(message: plan == .gemini
-                               ? L10n.tr("Get the Gemini app, open it and log in with Google.")
-                               : L10n.tr("Log in in your browser, then come back."))
+            switch plan {
+            case .gemini: state = .needsUser(message: L10n.tr("Get the Gemini app, open it and log in with Google."))
+            case .doubao: state = .needsUser(message: L10n.tr("Starting the sign-in\u{2026}"))
+            default: state = .needsUser(message: L10n.tr("Log in in your browser, then come back."))
+            }
         case .testing:
             state = .running(message: L10n.tr("Checking that it works\u{2026}"), fraction: nil)
         case .ready(let recipeID):
@@ -140,20 +158,28 @@ final class ConnectSession {
 
     private func finish(_ plan: AIPlan, recipeID: String) async {
         if LaunchOptions.isDemo {
-            SettingsStore.shared.addBot(recipeID)
+            // Nothing real is saved (C20); Doubao has no built-in recipe to add.
+            if plan != .doubao { SettingsStore.shared.addBot(recipeID) }
             HelperModel.shared.notify(.aiConnected)
             state = .connected(plan)
             return
         }
         let store = ToolRecipeStore.shared
         await store.reload()
+        if plan == .doubao { saveDoubaoRecipe(recipeID, in: store) }
         if let recipe = store.recipe(id: recipeID) {
-            SettingsStore.shared.useBot(recipe)   // adds it, switches to it, posts .aiConnected
+            SettingsStore.shared.useBot(recipe) // adds it, switches to it, posts .aiConnected
             recovery.reset(plan)
             state = .connected(plan)
         } else {
             state = .failed(message: L10n.tr("It didn't finish. Try again."), chooseAnotherWay: false)
         }
+    }
+
+    /// Doubao is a catalog app, not a built-in tool: its recipe is written now that the test passed.
+    private func saveDoubaoRecipe(_ id: String, in store: ToolRecipeStore) {
+        guard let entry = AIAppCatalog.entry(id: id), let program = AIAppSetUp.locateProgram(entry) else { return }
+        try? store.save(AIAppSetUp.recipe(for: entry, program: program))
     }
 
     private static func text(for failure: ConnectFailure) -> String {
@@ -176,13 +202,14 @@ private nonisolated struct FakeConnector: StoppablePlanConnecting {
     func connect(_ plan: AIPlan, stop: ConnectStopToken) -> AsyncStream<ConnectProgress> {
         AsyncStream { continuation in
             let task = Task {
-                guard let tool = plan.tool else {
+                guard plan != .grok else {
                     continuation.yield(ConnectProgress(plan: plan, step: .failed(.planNotSupported)))
                     continuation.finish()
                     return
                 }
+                let recipeID = plan.tool?.recipeID ?? "doubao-cli"
                 let steps: [ConnectStep] = [.checking, .installing(fraction: 0.3), .installing(fraction: 0.8),
-                                            .waitingForLogin, .testing, .ready(recipeID: tool.recipeID)]
+                                            .waitingForLogin, .testing, .ready(recipeID: recipeID)]
                 for step in steps {
                     try? await Task.sleep(for: .seconds(1.2))
                     if Task.isCancelled { break }

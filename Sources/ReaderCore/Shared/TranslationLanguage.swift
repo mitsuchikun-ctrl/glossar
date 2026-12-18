@@ -1,7 +1,5 @@
 import Foundation
 
-// SHARED, FROZEN (Stage 4 Step 0). Contract: specs/stage4-interfaces.md. UI and storage: Worker 3.
-
 /// A language to translate into: any language, not only the app's two (IDEAS §4 "Translation language").
 public struct TranslationLanguage: Sendable, Hashable, Codable, Identifiable {
     /// BCP-47 code for the common ones ("zh-Hans", "en", "ja"…); for "Other…" the typed name, lowercased.

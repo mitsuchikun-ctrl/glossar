@@ -3,17 +3,9 @@
 extension L10nZhHans {
     static let notes6: [String: String] = [
         "Chat": "对话",
-        "Show": "显示",
         "Show the whole note": "显示完整笔记",
         "1 note": "1 条笔记",
         "%d notes": "%d 条笔记",
-        "Saved": "已保存",
-        "Save Selection": "保存所选",
-        "Save the selected part to this document's notes": "将所选部分保存到本文档的笔记",
-        "Save to this document's notes": "保存到本文档的笔记",
-        "In Vocabulary": "已在生词本",
-        "Add to Vocabulary": "加入生词本",
-        "Add this word to Vocabulary.md": "将这个词加入 Vocabulary.md",
         "Notes": "笔记",
         "Show Notes": "显示笔记",
         "Save answers with \u{1F4CC} to collect them here.": "用 \u{1F4CC} 保存回答，它们会收集在这里。",

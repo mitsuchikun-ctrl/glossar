@@ -1,6 +1,6 @@
 import Foundation
 
-// OWNER: Stage 7 Worker 3 (Connect engine). IDEAS §5 "Local model check".
+// IDEAS §5 "Local model check".
 
 extension MacCapability {
     /// Reads chip (sysctl machdep.cpu.brand_string), memory (ProcessInfo.physicalMemory) and free disk

@@ -1,7 +1,6 @@
 import CoreGraphics
 import Foundation
 
-// SHARED, FROZEN (Stage 2/3 Step 0). Contracts: specs/stage2-interfaces.md, specs/stage3-interfaces.md §1–2.
 
 public enum RequestKind: String, Sendable, Equatable {
     case translate, explain, ask

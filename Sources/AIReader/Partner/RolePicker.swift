@@ -1,7 +1,6 @@
 import ReaderCore
 import SwiftUI
 
-// SHARED SIGNATURE (Stage 6 Step 0), implementation: Worker 4.
 
 /// Reading-partner role picker at the top of the sidebar (Teacher / Expert / Translator / custom): a compact
 /// "Partner ▾" menu. The role applies to the next question (U10); it is global and remembered.
@@ -36,6 +35,10 @@ struct RolePicker: View {
                 Button(L10n.tr("Edit \u{201C}%@\u{201D}\u{2026}", current.name)) { editing = current }
                 Button(L10n.tr("Delete \u{201C}%@\u{201D}", current.name)) { settings.deleteCustomRole(id: current.id) }
             }
+            Divider()
+            // ⌘K does the same; "Chat cleared · Undo" follows in the composer.
+            Button(L10n.tr("Clear Chat")) { model.session.clear() }
+                .disabled(model.session.messages.isEmpty)
         } label: {
             // D19: the default Partner is a quiet icon (two people: someone reading with you, not an account);
             // any other role shows its name.
@@ -54,6 +57,7 @@ struct RolePicker: View {
         .foregroundStyle(.secondary)
         .help(L10n.tr("Role: %@", Self.displayName(settings.role)))
         .accessibilityLabel(L10n.tr("Role: %@", Self.displayName(settings.role)))
+        .helperAnchor(.roleMenu)
         .sheet(item: $editing) { role in
             RoleEditor(role: role) { settings.saveCustomRole($0) }
         }

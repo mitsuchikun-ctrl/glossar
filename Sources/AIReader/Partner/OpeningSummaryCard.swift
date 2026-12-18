@@ -18,6 +18,7 @@ struct SummarizeLink: View {
         if isVisible {
             Button(L10n.tr("Summarize this document")) { session.askDocumentSummary() }
                 .quietAction()
+                .helperAnchor(.summarizeButton)
                 .transition(.opacity)
         }
     }

@@ -2,75 +2,72 @@ import AppKit
 import ReaderCore
 import SwiftUI
 
-// SHARED SIGNATURES (Stage 6 Step 0), implementation: Worker 1.
 
-/// 📌 Save under a finished answer (whole answer, or the selected part of it).
-struct SaveNoteButton: View {
+/// The pin under a finished answer (owner decision 2026-12-12): icon only. Outline grey = not saved; click → filled red =
+/// saved to this document's notes; click again → removed. On a word explanation the pin also adds the word to the
+/// vocabulary and takes it out again (one tool per job).
+struct PinButton: View {
     let message: ChatMessage
+    /// The newest answer: the guide points at its pin.
+    var isNewest = false
     @Environment(\.readerModel) private var model
-    @State private var justSaved = false
-    @State private var justAddedWord = false
+    @State private var bounce = false
 
     private var store: NoteStore { NoteStore.shared }
 
     var body: some View {
         if let model, let note = NoteDraft.note(for: message, in: model) {
-            HStack(spacing: 4) {
-                saveButton(note, model: model)
-                if let term = NoteDraft.vocabularyTerm(for: message, in: model) {
-                    vocabularyButton(term, answer: note.answer, model: model)
-                }
+            if isNewest {
+                pin(note, model: model).helperAnchor(.pinButton)
+            } else {
+                pin(note, model: model)
             }
-            .buttonStyle(.quietIcon) // same tone as Share
         }
     }
 
-    private func saveButton(_ note: SavedNote, model: ReaderModel) -> some View {
+    private func pin(_ note: SavedNote, model: ReaderModel) -> some View {
         let saved = store.contains(note)
-        let partial = NoteDraft.selectedPart(of: message, in: model) != nil
-        let title = saved ? L10n.tr("Saved") : (partial ? L10n.tr("Save Selection") : L10n.tr("Save"))
+        let label = saved ? L10n.tr("Saved \u{2014} click to remove") : L10n.tr("Save to notes")
         return Button {
+            toggle(note, saved: saved, model: model)
+        } label: {
+            Image(systemName: saved ? "pin.fill" : "pin")
+                .foregroundStyle(saved ? AnyShapeStyle(Color.red) : AnyShapeStyle(.secondary))
+                .symbolEffect(.bounce, value: bounce)
+        }
+        .buttonStyle(.quietIcon)
+        .help(label)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(saved ? .isSelected : [])
+    }
+
+    private func toggle(_ note: SavedNote, saved: Bool, model: ReaderModel) {
+        let term = NoteDraft.vocabularyTerm(for: message, in: model)
+        if saved {
+            store.unsave(note)
+            if let term { store.removeVocabulary(term) }
+        } else {
             store.save(note)
-            flash($justSaved)
-        } label: {
-            Label(title, systemImage: saved ? "pin.fill" : "pin")
-                .symbolEffect(.bounce, value: justSaved)
+            if let term { addWord(term, answer: note.answer, model: model) }
+            HelperModel.shared.notify(.answerPinned)
         }
-        .disabled(saved)
-        .help(partial ? L10n.tr("Save the selected part to this document's notes")
-                      : L10n.tr("Save to this document's notes"))
-        .accessibilityLabel(title)
+        if !Motion.reduce { bounce.toggle() }
     }
 
-    private func vocabularyButton(_ term: String, answer: String, model: ReaderModel) -> some View {
-        let added = store.hasVocabulary(term)
-        let title = added ? L10n.tr("In Vocabulary") : L10n.tr("Add to Vocabulary")
-        return Button {
-            let quote = NoteDraft.userMessage(before: message, in: model)?.quote
-            let pageIndex = quote?.isFromAnswer == false ? quote?.pageIndex : nil
-            let index = model.textIndex
-            let name = model.documentName
-            Task {
-                var sentence: String?
-                if let pageIndex, let text = await index?.pageText(pageIndex) {
-                    sentence = NoteRules.sentence(containing: term, in: text)
-                }
-                store.addVocabulary(VocabularyEntry(term: term, meaning: NoteRules.firstSentence(answer),
-                                                    sentence: sentence, documentName: name))
-                flash($justAddedWord)
+    private func addWord(_ term: String, answer: String, model: ReaderModel) {
+        let quote = NoteDraft.userMessage(before: message, in: model)?.quote
+        let pageIndex = quote?.isFromAnswer == false ? quote?.pageIndex : nil
+        let index = model.textIndex
+        let name = model.documentName
+        let store = store
+        Task {
+            var sentence: String?
+            if let pageIndex, let text = await index?.pageText(pageIndex) {
+                sentence = NoteRules.sentence(containing: term, in: text)
             }
-        } label: {
-            Label(title, systemImage: "character.book.closed")
-                .symbolEffect(.bounce, value: justAddedWord)
+            store.addVocabulary(VocabularyEntry(term: term, meaning: NoteRules.firstSentence(answer),
+                                                sentence: sentence, documentName: name))
         }
-        .disabled(added)
-        .help(L10n.tr("Add this word to Vocabulary.md"))
-        .accessibilityLabel(title)
-    }
-
-    private func flash(_ flag: Binding<Bool>) {
-        guard !Motion.reduce else { return }
-        flag.wrappedValue.toggle()
     }
 }
 
@@ -133,6 +130,7 @@ struct NotesToggle: View {
         .help(L10n.tr("Notes"))
         .accessibilityLabel(L10n.tr("Notes"))
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .helperAnchor(.notesToggle)
     }
 }
 

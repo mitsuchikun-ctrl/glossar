@@ -3,8 +3,6 @@
 extension L10nZhHans {
     static let box: [String: String] = [
         "Box and Ask": "框选提问",
-        "Draw a box on the page and ask about it (or \u{2325}-drag)": "在页面上画框并提问（或按住 \u{2325} 拖动）",
-        "Ask something\u{2026}": "问点什么……",
         "This model can't see images, so the text inside the box was used.": "此模型无法看图，已改用框内文字。",
         "This model can't see images, and there's no text in the box. Choose a model that sees images in Settings.": "此模型无法看图，框内也没有文字。请在设置中换一个可看图的模型。",
         "Couldn't capture the boxed area. Try again.": "无法截取框选区域，请重试。",

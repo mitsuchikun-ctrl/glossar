@@ -1,6 +1,6 @@
 import Foundation
 
-// OWNER: Stage 8 Worker A. "Set Up" for an AI app Glossar doesn't know by name: find its program on this Mac, try
+// "Set Up" for an AI app Glossar doesn't know by name: find its program on this Mac, try
 // the usual one-shot ways to ask it one question, keep the first that answers. Pure logic with injectable file
 // checks and runner, so tests never start a real program.
 
@@ -23,6 +23,9 @@ public enum NewBotProbe {
     /// Folders whose programs are never run.
     static let blockedFolders = ["/bin/", "/sbin/", "/usr/bin/", "/usr/sbin/", "/System/"]
 
+    /// Versioned names of a denied program ("python3.12", "node22", "pip3.11") count as that program.
+    static let versionedPrefixes = ["python", "pip", "node", "ruby", "perl", "php", "lua", "tclsh", "pwsh", "deno", "bun"]
+
     /// Shell and system tools that must never be run, whatever the user types.
     static let denylist: Set<String> = [
         "sh", "bash", "zsh", "dash", "fish", "ksh", "csh", "tcsh", "env", "exec", "eval", "xargs", "sudo", "su", "doas",
@@ -31,6 +34,7 @@ public enum NewBotProbe {
         "osascript", "open", "launchctl", "kill", "killall", "pkill", "shutdown", "reboot", "halt",
         "defaults", "security", "diskutil", "hdiutil", "dscl", "sysadminctl", "passwd", "networksetup", "mount", "umount",
         "python", "python3", "perl", "ruby", "node", "php", "lua", "swift", "xcrun", "make",
+        "deno", "bun", "pwsh", "tclsh", "expect", "nohup", "nice", "time", "timeout", "git", "docker", "sqlite3", "ditto",
         "brew", "npm", "npx", "pip", "pip3", "cargo", "go", "sandbox-exec", "say", "pbcopy", "pbpaste", "screencapture",
     ]
 
@@ -39,11 +43,22 @@ public enum NewBotProbe {
     public static func isSafe(path: String,
                               resolve: (String) -> String = { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }) -> Bool {
         for candidate in [path, resolve(path)] {
-            if blockedFolders.contains(where: { candidate.hasPrefix($0) }) { return false }
-            let file = (candidate as NSString).lastPathComponent.lowercased()
-            if denylist.contains(file) { return false }
+            // Folder names are not case-sensitive on a Mac: "/USR/BIN/x" is /usr/bin/x.
+            let folder = candidate.lowercased()
+            if blockedFolders.contains(where: { folder.hasPrefix($0.lowercased()) }) { return false }
+            if isDenied((candidate as NSString).lastPathComponent) { return false }
         }
         return true
+    }
+
+    /// A program name that must never be run: on the list, or a versioned copy of a listed one ("python3.12").
+    static func isDenied(_ name: String) -> Bool {
+        let file = name.lowercased()
+        if denylist.contains(file) { return true }
+        return versionedPrefixes.contains { prefix in
+            file.hasPrefix(prefix) && file.dropFirst(prefix.count).allSatisfy { $0.isNumber || $0 == "." || $0 == "-" }
+                && file.count > prefix.count
+        }
     }
 
     // MARK: Names
@@ -65,12 +80,13 @@ public enum NewBotProbe {
     /// Every place to look, in order: the user's PATH and the usual tool folders, then inside the app of that name.
     /// Only names that pass the denylist give any path.
     public static func candidatePaths(for typed: String, home: URL, path: String?) -> [String] {
-        let variants = nameVariants(typed).filter { !denylist.contains($0) }
+        let variants = nameVariants(typed).filter { !isDenied($0) }
         guard !variants.isEmpty else { return [] }
         let h = home.path
         let extra = ["\(h)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(h)/.npm-global/bin", "\(h)/.bun/bin", "\(h)/.cargo/bin"]
         var dirs: [String] = []
-        for dir in (path ?? "").split(separator: ":").map(String.init) + extra where !dir.isEmpty && !dirs.contains(dir) {
+        // A relative PATH entry ("." or "bin") would run whatever sits in the current folder: absolute entries only.
+        for dir in (path ?? "").split(separator: ":").map(String.init) + extra where dir.hasPrefix("/") && !dirs.contains(dir) {
             dirs.append(dir)
         }
         var out: [String] = []

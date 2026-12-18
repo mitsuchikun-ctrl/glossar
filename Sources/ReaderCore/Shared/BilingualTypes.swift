@@ -1,8 +1,6 @@
 import CoreGraphics
 import Foundation
 
-// SHARED, FROZEN (Stage 3 Step 0). Contract: specs/stage3-interfaces.md §4. Change only via the Code Lead.
-
 /// One block of a page in bilingual reading mode.
 public struct PageParagraph: Sendable, Equatable, Hashable, Identifiable {
     public enum Kind: Sendable, Equatable, Hashable {
@@ -34,15 +32,6 @@ public struct PageParagraph: Sendable, Equatable, Hashable, Identifiable {
         self.bounds = bounds
         self.range = range
     }
-}
-
-/// Translation state of one page.
-public enum PageTranslation: Sendable, Equatable {
-    case notStarted
-    case translating
-    /// Paragraph id → translation (figures are absent).
-    case done([String: String])
-    case failed(ReaderError)
 }
 
 /// What a pager needs to translate. Built by the UI from `SettingsStore.makeProvider()` and document prep.
@@ -77,7 +66,7 @@ public struct TranslationPagerConfig: Sendable {
 }
 
 /// Page-by-page, on-demand translation with a session cache (IDEAS §4a "Bilingual reading mode").
-/// The implementation is `TranslationPager` (ReaderCore/Bilingual, Worker L).
+/// The implementation is `TranslationPager` (ReaderCore/Bilingual).
 public protocol TranslationPaging: Actor {
     /// Translates one page (or returns the cached result). Cancelling the calling task cancels the request (C10);
     /// for a local model only work not yet started is dropped, a running request finishes into the cache.
@@ -90,7 +79,7 @@ public protocol TranslationPaging: Actor {
     func cancelAll()
 }
 
-// Stage 4, Worker 3: the recent-languages list behind the bilingual language button (pure, tested).
+// the recent-languages list behind the bilingual language button (pure, tested).
 
 /// Recently used translation languages, most recent first.
 public enum TranslationRecents {

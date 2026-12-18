@@ -2,7 +2,7 @@ import AppKit
 import ReaderCore
 import SwiftUI
 
-/// General: "Glossar <version>" + Check for Updates, then "You have the latest version." or
+/// General: "Glossar <version>" + Send Feedback… + Check for Updates, then "You have the latest version." or
 /// "Glossar X is available." + Download (opens the release page). Checks only when clicked.
 struct UpdateRow: View {
     private enum Phase: Equatable {
@@ -20,9 +20,13 @@ struct UpdateRow: View {
                 Text(L10n.tr("Glossar %@", currentVersion))
                 Spacer()
                 if phase == .checking { ProgressView().controlSize(.small) }
+                Button(L10n.tr("Send Feedback\u{2026}")) {
+                    NSWorkspace.shared.open(FeedbackLink.url(appVersion: currentVersion))
+                }
+                .quietAction()
                 Button(L10n.tr("Check for Updates")) { check() }
+                    .quietAction()
                     .disabled(phase == .checking)
-                    .helperAnchor(.settingsCheckUpdates)
             }
             switch phase {
             case .upToDate:

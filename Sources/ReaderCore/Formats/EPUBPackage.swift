@@ -209,9 +209,9 @@ public struct EPUBPackage: Sendable {
             raw = String(raw[..<hash])
         }
         if let q = raw.firstIndex(of: "?") { raw = String(raw[..<q]) }
-        if raw.contains(":") || raw.hasPrefix("/") { return nil }  // scheme (http:, data:, …) or absolute
+        if raw.contains(":") || raw.hasPrefix("/") { return nil } // scheme (http:, data:, …) or absolute
         let decoded = raw.removingPercentEncoding ?? raw
-        if decoded.isEmpty { return nil }  // "#anchor" alone: same document, not a target here
+        if decoded.isEmpty { return nil } // "#anchor" alone: same document, not a target here
         var parts = base.split(separator: "/").map(String.init)
         for part in decoded.split(separator: "/", omittingEmptySubsequences: true) {
             if part == "." { continue }

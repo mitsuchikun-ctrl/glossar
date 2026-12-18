@@ -1,6 +1,5 @@
 import Foundation
 
-// OWNER: Worker A. Signatures `ProviderCatalog.all` / `preset(for:)` are frozen.
 // Base URLs, key pages and model ids come from memory of each vendor's docs (no network calls were made).
 // Entries marked UNSURE should be re-checked against the vendor's docs. The live model list (fetched once
 // a key works) replaces `suggestedModels`, so a stale suggestion is a minor problem.
@@ -8,11 +7,6 @@ import Foundation
 public enum ProviderCatalog {
     /// In picker order.
     public static let all: [ProviderPreset] = ProviderKind.allCases.map(preset(for:))
-
-    /// Presets grouped for the Settings picker, in display order.
-    public static func presets(in group: ProviderGroup) -> [ProviderPreset] {
-        all.filter { $0.group == group }
-    }
 
     public static func preset(for kind: ProviderKind) -> ProviderPreset {
         func p(_ name: String, _ group: ProviderGroup, _ api: ProviderAPI = .openAICompatible, url: String,
@@ -89,7 +83,7 @@ public enum ProviderCatalog {
         }
     }
 
-    /// Stage 1 stored the Claude key under "anthropic-api-key"; keep it so the old key survives.
+    /// An early version stored the Claude key under "anthropic-api-key"; keep it so the old key survives.
     public static func keychainAccount(for kind: ProviderKind) -> String {
         kind == .claude ? "anthropic-api-key" : "\(kind.rawValue)-api-key"
     }

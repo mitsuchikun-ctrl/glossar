@@ -2,8 +2,6 @@ import AppKit
 import Observation
 import SwiftUI
 
-// OWNER: Stage 7 Worker 1 (Guide layer).
-//
 // One guide at a time. It lives in two borderless child windows of the window that holds the current stop's
 // anchor (or of the front Glossar window when the stop has no anchor or its control isn't on screen):
 //  - the pointer layer: as big as the host, `ignoresMouseEvents = true`, so every click goes to the real controls;
@@ -182,7 +180,7 @@ final class GuideController {
         }
         if labelPanel == nil, let model {
             let host = GuideHostingView(rootView: GuideLabelView(model: model))
-            host.sizingOptions = [.intrinsicContentSize]   // fittingSize for placement; never the panel's min/max size
+            host.sizingOptions = [.intrinsicContentSize] // fittingSize for placement; never the panel's min/max size
             host.onSizeChange = { [weak self] in self?.layoutLabel() }
             let label = GuidePanel(takesClicks: true)
             label.contentView = host
@@ -227,7 +225,7 @@ final class GuideController {
         let screen = (host.screen ?? NSScreen.main)?.visibleFrame ?? hostFrame
         let screenBounds = screen.insetBy(dx: 8, dy: 8)
 
-        var origin: CGPoint   // AppKit screen coordinates, origin bottom-left
+        var origin: CGPoint // AppKit screen coordinates, origin bottom-left
         // Settings and sheets (small windows full of controls): the label sits OUTSIDE the window, beside it,
         // so it never covers a control there (owner decision 2026-12-11). The ring still marks the control.
         let parentFrame = host.sheetParent?.frame
@@ -262,14 +260,25 @@ final class GuideController {
             // in. A control in the AI sidebar (right part of the window, below the toolbar) keeps the whole sidebar
             // column clear, so the label sits beside it, over the page, level with the control.
             let inSidebar = ring.minX > hostFrame.width * 0.5 && ring.minY > 60
+            // An open sidebar (its Ask box is on screen) stays clear for every target, toolbar buttons included:
+            // its chat is content the reader needs (D21).
+            let sidebarColumn: CGRect? = HelperAnchorRegistry.shared.frames[.askField]?[host.windowNumber]
+                .map { CGRect(x: hostFrame.minX + $0.rectInWindow.minX - 8, y: hostFrame.minY,
+                              width: hostFrame.maxX - (hostFrame.minX + $0.rectInWindow.minX - 8),
+                              height: hostFrame.height) }
             let keepClear = inSidebar
                 ? CGRect(x: box.minX - 8, y: hostFrame.minY, width: hostFrame.maxX - (box.minX - 8), height: hostFrame.height)
-                : box
+                : sidebarColumn.map { box.union($0) } ?? box
             let y = max(hostFrame.minY + 12, min(box.midY - size.height / 2, hostFrame.maxY - 64 - size.height))
             var candidates: [CGRect] = []
             if inSidebar {
                 candidates.append(CGRect(x: keepClear.minX - gap - size.width, y: y, width: size.width, height: size.height))
             } else {
+                if let sidebarColumn, box.maxX > sidebarColumn.minX {
+                    // A toolbar button above the open sidebar: just under the toolbar, on the page side.
+                    candidates.append(CGRect(x: sidebarColumn.minX - gap - size.width, y: box.minY - gap - size.height,
+                                             width: size.width, height: size.height))
+                }
                 candidates += [
                     CGRect(x: box.midX - size.width / 2, y: box.minY - gap - size.height, width: size.width, height: size.height),
                     CGRect(x: box.midX - size.width / 2, y: box.maxY + gap, width: size.width, height: size.height),

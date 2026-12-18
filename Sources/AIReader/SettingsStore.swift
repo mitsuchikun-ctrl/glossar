@@ -3,13 +3,13 @@ import Foundation
 import Observation
 import ReaderCore
 
-/// What ChatSession needs to ask (contract: specs/stage2-interfaces.md §7).
+/// What ChatSession needs to ask.
 struct ProviderSetup {
     let provider: any ModelProvider
     /// Characters for the ContextBuilder.
     let budget: Int
     let rules: AnswerRuleStyle
-    /// The chosen model can see images (Stage 3, Worker I fills it from `ImageCapability`). False → Box and ask
+    /// The chosen model can see images (filled from `ImageCapability`). False → Box and ask
     /// sends only the text inside the box, with the fallback note.
     var supportsImages = false
 }
@@ -28,6 +28,8 @@ enum SettingsStatus: Equatable {
     /// Subscription tool: found on this Mac / not found.
     case toolFound
     case toolMissing(ProviderKind)
+    /// The AI bot in use (a recipe) was deleted or its file is gone; carries the bot's name.
+    case botMissing(String)
     case failed(ReaderError)
 }
 
@@ -80,7 +82,7 @@ final class SettingsStore {
     var claudeBudget: Int { didSet { persist(claudeBudget, forKey: "claudeBudget") } }
     var localBudget: Int { didSet { persist(localBudget, forKey: "localBudget") } }
 
-    // MARK: AI Bot list (Stage 7): only the bots this user added, plus the one in use
+    // MARK: AI Bot list: only the bots this user added, plus the one in use
 
     private static let addedBotsKey = "addedBots"
     private static let customBotsMigratedKey = "addedBots.customMigrated"
@@ -118,7 +120,7 @@ final class SettingsStore {
             if let u = d.string(forKey: "url.\(kind.rawValue)") { urls[kind.rawValue] = u }
             if d.object(forKey: "keySaved.\(kind.rawValue)") != nil { saved[kind.rawValue] = d.bool(forKey: "keySaved.\(kind.rawValue)") }
         }
-        // Stage 1 settings.
+        // Core settings.
         if models["claude"] == nil, let old = d.string(forKey: "claudeModel") { models["claude"] = old }
         if models["lmStudio"] == nil, let old = d.string(forKey: "lmStudioModel") { models["lmStudio"] = old }
         if models["ollama"] == nil, let old = d.string(forKey: "ollamaModel") { models["ollama"] = old }
@@ -128,7 +130,7 @@ final class SettingsStore {
         modelByProvider = models
         urlByProvider = urls
         keySavedFlags = saved
-        // Stage 7: first run of this version. The bot in use today counts as added; nothing else is listed.
+        // first run of this version. The bot in use today counts as added; nothing else is listed.
         if !LaunchOptions.isDemo {
             if let saved = d.stringArray(forKey: Self.addedBotsKey) {
                 addedBotIDs = saved
@@ -140,7 +142,7 @@ final class SettingsStore {
                 addedBotIDs = []
             }
         }
-        // Stage 6 reading partner (not read or written in --demo, which keeps everything in memory).
+        // Reading partner (not read or written in --demo, which keeps everything in memory).
         if !LaunchOptions.isDemo {
             answerLanguageChoice = AnswerLanguageChoice(rawValue: d.string(forKey: Self.answerLanguageKey) ?? "") ?? .automatic
             roleID = d.string(forKey: Self.roleKey) ?? PartnerRole.partner.id
@@ -149,7 +151,7 @@ final class SettingsStore {
         }
     }
 
-    // MARK: Reading partner (Stage 6): role and profile, global
+    // MARK: Reading partner: role and profile, global
 
     private static let roleKey = "partner.role"
     private static let customRolesKey = "partner.customRoles"
@@ -289,6 +291,12 @@ final class SettingsStore {
         customToolRecipeID.flatMap { ToolRecipeStore.shared.recipe(id: $0) }
     }
 
+    /// The name to show for a custom bot whose recipe is gone: its id, as words ("grok-2" -> "Grok 2").
+    private var missingBotName: String {
+        guard let id = customToolRecipeID, !id.isEmpty else { return L10n.tr("This AI bot") }
+        return id.replacingOccurrences(of: "-", with: " ").capitalized
+    }
+
     // MARK: Choosing a connection (always the user's click; never switched silently)
 
     /// Uses an AI bot: a built-in maps to its provider kind, a custom recipe to `.customTool`.
@@ -338,7 +346,14 @@ final class SettingsStore {
     /// Settings opens on this choice once (set by the first-launch card's "Add an API key…").
     var requestedConnection: ConnectionType?
 
-    /// Advanced → Server address in API: a non-empty address uses `.custom`; clearing it goes back to a
+    /// [Open API settings] in Add AI Bot: Settings switches to API with this server address filled in (the user pastes
+    /// their key there). Nothing is saved in a demo run (`persist` is guarded).
+    func openAPI(prefilledBaseURL: URL?) {
+        if let address = prefilledBaseURL?.absoluteString { setCustomServer(address) }
+        requestedConnection = .api
+    }
+
+    /// Server address field in the API section: a non-empty address uses `.custom`; clearing it goes back to a
     /// service with a saved key.
     func setCustomServer(_ address: String) {
         let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -438,7 +453,7 @@ final class SettingsStore {
             guard gen == generation else { return }
             models = recipe?.models ?? []
             loadedModels = []
-            status = recipe == nil ? .toolMissing(kind) : .idle
+            status = recipe == nil ? .botMissing(missingBotName) : .idle
             return
         }
         if let tool = SubscriptionTool(kind: kind) {
@@ -522,7 +537,7 @@ final class SettingsStore {
         switch status {
         case .connected, .keySaved, .keyRemoved: ("checkmark.circle", false)
         case .toolFound: ("checkmark.circle", false)
-        case .noModels, .localServerOff, .localNotRunning, .keychainFailed, .failed, .toolMissing: ("exclamationmark.triangle", true)
+        case .noModels, .localServerOff, .localNotRunning, .keychainFailed, .failed, .toolMissing, .botMissing: ("exclamationmark.triangle", true)
         default: nil
         }
     }
@@ -546,6 +561,7 @@ final class SettingsStore {
         case .keychainFailed: L10n.tr("Couldn't save the key in Keychain.")
         case .toolFound: L10n.tr("Found on this Mac. Uses your own subscription.")
         case .toolMissing(let kind): L10n.tr("%@ isn't installed on this Mac.", kind.displayName)
+        case .botMissing(let name): L10n.tr("%@ isn't on this Mac anymore.", name)
         case .failed(let error): error.localizedMessage
         }
     }

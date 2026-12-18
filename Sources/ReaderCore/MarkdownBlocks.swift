@@ -9,11 +9,11 @@ public enum MarkdownBlock: Sendable, Equatable {
     case code(String)
     case quote(String)
     case table(rows: [[String]])
-    /// A picture the app draws from a fenced block: ```chart / ```mermaid / ```svg (Stage 2b, "Pictures in answers").
+    /// A picture the app draws from a fenced block: ```chart / ```mermaid / ```svg.
     case visual(kind: VisualKind, source: String)
 }
 
-/// SHARED (Stage 2b). The kinds of pictures AI Reader draws from model-written text.
+/// The kinds of pictures AI Reader draws from model-written text.
 public enum VisualKind: String, Sendable, Equatable, CaseIterable {
     case chart, mermaid, svg
 }

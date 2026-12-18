@@ -3,11 +3,8 @@
 extension L10nZhHans {
     static let settings: [String: String] = [
         "API": "API",
-        "Subscription": "订阅",
         "Use %@": "改用 %@",
         "thinks": "会思考",
-        "Subscription (on this Mac)": "订阅（本机）",
-        "%@ — Not installed": "%@ — 未安装",
         "Found on this Mac. Uses your own subscription.": "已在本机找到。使用你自己的订阅额度。",
         "%@ isn't installed on this Mac.": "本机没有安装 %@。",
         "Claude Code isn't signed in. Open Terminal and run `claude` once.": "Claude Code 尚未登录。请打开“终端”，运行一次 `claude` 完成登录。",
@@ -15,13 +12,10 @@ extension L10nZhHans {
         "Gemini isn't signed in. Open the Gemini app, sign in, then try again.": "Gemini 尚未登录。请打开 Gemini 应用登录后再试。",
         "%@ usage limit reached. Try again later.": "%@ 的使用额度已用完，请稍后再试。",
         "Couldn't start %@.": "无法启动 %@。",
-        "%@ is on this Mac.": "本机上有 %@。",
-        "Which AI plan do you pay for?": "你订阅了哪个 AI 套餐？",
         "Get the Gemini app, open it and log in with Google.": "请获取 Gemini 应用，打开它并用 Google 账号登录。",
         "Open the download page": "打开下载页面",
         "Your Mac may ask for its password.": "你的 Mac 可能会要求输入开机密码。",
         "Connect": "连接",
-        "Advanced\u{2026}": "高级…",
         "Cancel": "取消",
         "Stop": "停止",
         "Back": "返回",
@@ -60,7 +54,5 @@ extension L10nZhHans {
         "Still waiting\u{2026}": "仍在等待…",
         "Which AI app do you use?": "你用的是哪个 AI 应用？",
         "Type its name": "输入它的名字",
-        "Glossar doesn't know this app yet. Set it up with your AI agent.": "Glossar 还不认识这个应用。用你的 AI 助手来设置它。",
-        "Set Up with an Agent": "用 AI 助手设置",
     ]
 }

@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-// OWNER: Stage 7 Worker 1 (Guide layer). Signatures from specs/stage7-interfaces.md §1.
-//
 // Mechanism: this view draws nothing itself. It only tells `GuideController` that its window is a Glossar window
 // that carries the guide. The controller then draws the guide in two borderless child windows of the window that
 // holds the current stop's anchor: a pointer layer that ignores the mouse (clicks pass straight through to the
@@ -25,7 +23,7 @@ struct HelperOverlay: View {
 }
 
 extension View {
-    /// Applied once per window root (Step 0 did this for ReaderWindow and SettingsView in AIReaderApp).
+    /// Applied once per window root (ReaderWindow and SettingsView, in AIReaderApp).
     func helperOverlay(_ model: HelperModel) -> some View {
         background { HelperOverlay(model: model) }
     }

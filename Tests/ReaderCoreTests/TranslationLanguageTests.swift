@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import ReaderCore
 
-// Stage 4, Worker 3: translation language choice, recent list, live-paragraph parsing.
+// translation language choice, recent list, live-paragraph parsing.
 
 private func para(_ n: Int, _ text: String, page: Int = 0) -> PageParagraph {
     PageParagraph(id: "p\(page)-\(n)", pageIndex: page, kind: .text, text: text, bounds: .zero, range: nil)

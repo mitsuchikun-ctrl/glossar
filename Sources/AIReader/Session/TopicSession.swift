@@ -2,9 +2,6 @@ import Foundation
 import Observation
 import ReaderCore
 
-// OWNER: Worker C. Signatures below are the Step 0 contract (specs/stage2-interfaces.md §5); C may add
-// members but not change these. Working baseline: C wires it to windows/tabs.
-
 /// A tab that belongs to a topic session (C's ReaderModel conforms).
 @MainActor
 protocol TopicMember: AnyObject {

@@ -5,8 +5,10 @@ import SwiftUI
 /// "Add AI Bot": one page, no Advanced (owner decision 2026-12-11). Top to bottom:
 ///  1. every AI app found on this Mac, each with Use;
 ///  2. "Which AI app do you use?" + Connect — a known app is installed and signed in;
-///  3. an app Glossar doesn't know by name: the button says Set Up; Glossar looks for a program of that name on
-///     this Mac, tries the usual one-shot ways to ask it, and offers Use when one answers (Stage 8).
+///  3. any other name: the button says Set Up and `AIAppCatalog` picks the one way that fits (v0.4): a known
+///     command-line app is found, signed in by Glossar when it needs an account, and tested; an app that isn't
+///     installed gets its official install page; an API-only service goes to API settings; an unknown name is found
+///     by looking for a program of that name and trying the usual one-shot ways.
 /// Nothing is used until the user clicks.
 struct AddBotSheet: View {
     /// Called with the recipe the user enabled (the caller then selects it).
@@ -23,22 +25,34 @@ struct AddBotSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
+    @ViewBuilder
+    private var middle: some View {
+        foundSection
+        switch session.state {
+        case .idle:
+            if setUp.isIdle { nameField } else { setUpBlock }
+        case .running(let message, let fraction):
+            progressBlock(message: message, fraction: fraction)
+        case .needsUser(let message):
+            waitingBlock(message: message)
+        case .connected(let plan):
+            connectedBlock(plan)
+        case .failed(let message, let another):
+            failedBlock(message: message, chooseAnotherWay: another)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.tr("Add AI Bot")).font(.title3.weight(.semibold))
-            foundSection
-            switch session.state {
-            case .idle:
-                if setUp.isIdle { nameField } else { setUpBlock }
-            case .running(let message, let fraction):
-                progressBlock(message: message, fraction: fraction)
-            case .needsUser(let message):
-                waitingBlock(message: message)
-            case .connected(let plan):
-                connectedBlock(plan)
-            case .failed(let message, let another):
-                failedBlock(message: message, chooseAnotherWay: another)
+            // The middle scrolls when it grows (a QR code, long messages); Cancel / Done always stay visible.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) { middle }
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: 360)
+            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             HStack {
                 Spacer()
@@ -57,6 +71,9 @@ struct AddBotSheet: View {
         .onAppear {
             session.reset()
             HelperModel.shared.notify(.addBotOpened)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            setUp.returnFromGuide()
         }
         .onChange(of: guideState, initial: true) { _, state in HelperModel.shared.addBotState = state }
         .onDisappear {
@@ -112,17 +129,12 @@ struct AddBotSheet: View {
                 .textFieldStyle(.roundedBorder)
                 .labelsHidden()
                 .onSubmit(connectTyped)
-                .onChange(of: typedName) { setUp.clearMessage() }
                 .helperAnchor(.addBotPlanList)
             if matchedPlan == .gemini {
                 Text(L10n.tr("Get the Gemini app, open it and log in with Google."))
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button(L10n.tr("Open the download page")) { openLoginPage(.gemini) }.quietAction()
-            }
-            if let message = setUp.message {
-                Text(message).font(.callout).foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             if let note = session.stoppedMessage {
                 Text(note).font(.caption).foregroundStyle(.secondary)
@@ -141,7 +153,6 @@ struct AddBotSheet: View {
     private func connectTyped() {
         guard hasText else { return }
         if let plan = matchedPlan {
-            setUp.clearMessage()
             session.choose(plan)
             session.connect(plan)
         } else {
@@ -149,19 +160,12 @@ struct AddBotSheet: View {
         }
     }
 
-    /// Plain secondary until something is typed, then the one prominent action.
-    @ViewBuilder
+    /// The one prominent action; dimmed (not restyled) until something is typed.
     private var connectButton: some View {
-        if hasText {
-            Button(matchedPlan == nil ? L10n.tr("Set Up") : L10n.tr("Connect"), action: connectTyped)
-                .buttonStyle(.primaryAction)
-                .helperAnchor(.addBotConnect)
-        } else {
-            Button(L10n.tr("Connect")) {}
-                .buttonStyle(.bordered)
-                .disabled(true)
-                .helperAnchor(.addBotConnect)
-        }
+        Button(matchedPlan == nil && hasText ? L10n.tr("Set Up") : L10n.tr("Connect"), action: connectTyped)
+            .buttonStyle(.primaryAction)
+            .disabled(!hasText)
+            .helperAnchor(.addBotConnect)
     }
 
     private func progressBlock(message: String, fraction: Double?) -> some View {
@@ -173,6 +177,7 @@ struct AddBotSheet: View {
             }
             Button(L10n.tr("Stop")) { session.stop() }.quietAction()
         }
+        .helperAnchor(.addBotConnect)
     }
 
     private func waitingBlock(message: String) -> some View {
@@ -181,14 +186,26 @@ struct AddBotSheet: View {
                 ProgressView().controlSize(.small)
                 Text(message).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
+            if let code = session.signInCode {
+                Text(code)
+                    .font(.system(size: 6, design: .monospaced))
+                    .lineSpacing(0)
+                    .fixedSize()
+                    .padding(8)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .foregroundStyle(.black)
+            }
             HStack {
-                Button(session.selectedPlan == .gemini ? L10n.tr("Open the download page")
-                       : L10n.tr("Open the login page again")) { session.reopenLoginPage() }
-                    .quietAction()
+                if session.selectedPlan != .doubao {
+                    Button(session.selectedPlan == .gemini ? L10n.tr("Open the download page")
+                           : L10n.tr("Open the login page again")) { session.reopenLoginPage() }
+                        .quietAction()
+                }
                 Spacer()
                 Button(L10n.tr("Stop")) { session.stop() }.quietAction()
             }
         }
+        .helperAnchor(.addBotConnect)
     }
 
     private func connectedBlock(_ plan: AIPlan) -> some View {
@@ -212,6 +229,7 @@ struct AddBotSheet: View {
                 }
             }
         }
+        .helperAnchor(.addBotConnect)
     }
 
     private func openLoginPage(_ plan: AIPlan) {
@@ -221,16 +239,15 @@ struct AddBotSheet: View {
     /// Use on a bot Set Up just found: saved and approved now (not before), under an id no other bot has.
     private func useNewBot(_ found: ToolRecipe) {
         var recipe = found
-        if !LaunchOptions.isDemo {
-            let store = ToolRecipeStore.shared
-            // Never overwrite another bot: give this one a free id ("grok", "grok-2", …).
-            let base = recipe.id
-            var n = 2
-            while store.recipe(id: recipe.id) != nil { recipe.id = "\(base)-\(n)"; n += 1 }
-            do { try store.save(recipe) } catch {
-                saveProblem = L10n.tr("Glossar couldn't save it. Click Set Up to try again.")
-                return
-            }
+        let store = ToolRecipeStore.shared
+        // Never overwrite another bot: give this one a free id ("grok", "grok-2", …).
+        let base = recipe.id
+        var n = 2
+        // The same app set up again replaces its own recipe (same id and name); another bot is never overwritten.
+        while let existing = store.recipe(id: recipe.id), existing.name != recipe.name { recipe.id = "\(base)-\(n)"; n += 1 }
+        do { try store.save(recipe) } catch {
+            saveProblem = L10n.tr("Glossar couldn't save it. Click Set Up to try again.")
+            return
         }
         onEnabled(recipe)
         dismiss()
@@ -238,11 +255,18 @@ struct AddBotSheet: View {
 
     /// What the guide should talk about (U32).
     private var guideState: AddBotGuideState {
+        // Connect (a known plan) signing in: the app's own sign-in is open.
+        if case .needsUser = session.state, let plan = session.selectedPlan, plan != .gemini { return .signingIn(plan.displayName) }
         switch setUp.phase {
         case .looking(let name), .trying(let name): return .settingUp(name)
         case .works(let recipe): return .works(recipe.name)
-        case .noWay(let name): return .noWay(name)
-        case .idle: return hasText && matchedPlan == nil ? .typedNew(trimmedName) : .none
+        case .noWay(let name), .couldntReach(let name): return .noWay(name)
+        case .installCLI(let name, _): return .installCLI(name)
+        case .apiOnly(let name, _): return .apiOnly(name)
+        case .signingIn(let name, _): return .signingIn(name)
+        case .idle:
+            guard hasText else { return .none }
+            return matchedPlan == nil ? .typedNew(trimmedName) : .typedKnown(trimmedName)
         }
     }
 
@@ -260,10 +284,41 @@ struct AddBotSheet: View {
                         .font(.callout)
                 }
                 HStack { Button(L10n.tr("Stop")) { setUp.stop() }.quietAction().helperAnchor(.addBotConnect); Spacer() }
+            case .signingIn(let name, let code):
+                signingInBlock(name: name, code: code)
             case .works(let recipe):
                 ActionBlock(message: L10n.tr("%@ works.", recipe.name), systemImage: "checkmark.circle") {
                     Button(L10n.tr("Use")) { useNewBot(recipe) }.buttonStyle(.primaryAction)
                         .helperAnchor(.addBotConnect)
+                }
+            case .installCLI(_, let url):
+                ActionBlock(message: L10n.tr("Install its command-line version.")) {
+                    Button(L10n.tr("Open official guide")) {
+                        setUp.openedGuide()
+                        if let url { openURL(url) }
+                    }
+                    .buttonStyle(.primaryAction)
+                    .helperAnchor(.addBotOfficialGuide)
+                }
+                changeNameButton
+            case .apiOnly(_, let address):
+                ActionBlock(message: L10n.tr("This one works with an API key.")) {
+                    Button(L10n.tr("Open API settings")) {
+                        settings.openAPI(prefilledBaseURL: address)
+                        dismiss()
+                    }
+                    .buttonStyle(.primaryAction)
+                    .helperAnchor(.addBotOpenAPI)
+                }
+                changeNameButton
+            case .couldntReach(let name):
+                Label(ReaderError.toolCouldntReachServer(name).localizedMessage, systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button(L10n.tr("Try Again")) { setUp.start(name: name) }.buttonStyle(.primaryAction)
+                        .helperAnchor(.addBotConnect)
+                    Spacer()
                 }
             case .noWay(let name):
                 Label(L10n.tr("%@ is on this Mac, but Glossar couldn't talk to it.", name),
@@ -282,6 +337,33 @@ struct AddBotSheet: View {
     }
 }
 
+extension AddBotSheet {
+    /// Back to the name box with the name kept (a typo in the name must not trap the user).
+    fileprivate var changeNameButton: some View {
+        HStack { Button(L10n.tr("Change name")) { setUp.stop() }.quietAction(); Spacer() }
+    }
+
+    fileprivate func signingInBlock(name: String, code: String?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(code == nil ? L10n.tr("Sign in on the page that opened.") : L10n.tr("Scan the code with %@.", name))
+                    .font(.callout)
+            }
+            if let code {
+                Text(code)
+                    .font(.system(size: 6, design: .monospaced))
+                    .lineSpacing(0)
+                    .fixedSize()
+                    .padding(8)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .foregroundStyle(.black)
+            }
+            HStack { Button(L10n.tr("Stop")) { setUp.stop() }.quietAction().helperAnchor(.addBotConnect); Spacer() }
+        }
+    }
+}
+
 // MARK: - Set Up run
 
 /// One "Set Up" run for an app Glossar doesn't know: finds its program, tries the usual ways (`NewBotProbe`), saves
@@ -290,34 +372,86 @@ struct AddBotSheet: View {
 final class NewBotSetUp {
     enum Phase: Equatable {
         case idle, looking(String), trying(String), works(ToolRecipe), noWay(String)
+        /// A dropped connection (VPN, proxy): the plain "couldn't reach its server" line and Try Again.
+        case couldntReach(String)
+        /// "Install its command-line version." [Open official guide]: the app and the page to open.
+        case installCLI(String, URL?)
+        /// "This one works with an API key." [Open API settings]: the service and its server address.
+        case apiOnly(String, URL?)
+        /// Glossar started the app's own sign-in; `code` is the QR code it printed.
+        case signingIn(String, code: String?)
     }
 
     private(set) var phase: Phase = .idle
-    /// Shown under the name field: "Install X first…" or the save problem.
-    private(set) var message: String?
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// The official guide was opened: back in Glossar the card gives way to "Click Set Up.".
+    @ObservationIgnored private var guideOpened = false
 
     var isIdle: Bool { phase == .idle }
     var isTrying: Bool { if case .trying = phase { true } else { false } }
 
-    func clearMessage() { message = nil }
+    func openedGuide() { guideOpened = true }
+
+    /// The user came back from the install page.
+    func returnFromGuide() {
+        guard guideOpened else { return }
+        guideOpened = false
+        if case .installCLI = phase { phase = .idle }
+    }
 
     func start(name: String) {
         task?.cancel()
-        message = nil
-        phase = .looking(name)
-        task = Task { [weak self] in
-            if LaunchOptions.isDemo { await self?.demo(name) } else { await self?.live(name) }
+        guideOpened = false
+        switch AIAppSetUp.route(for: name) {
+        case .apiOnly(let entry):
+            phase = .apiOnly(entry.displayName, entry.apiBaseURL)
+        case .cli(let entry):
+            phase = .looking(entry.displayName)
+            task = Task { [weak self] in
+                if LaunchOptions.isDemo { await self?.demo(entry.displayName) } else { await self?.live(entry) }
+            }
+        case .unknown(let typed):
+            phase = .looking(typed)
+            task = Task { [weak self] in
+                if LaunchOptions.isDemo { await self?.demo(typed) } else { await self?.liveUnknown(typed) }
+            }
         }
     }
 
     func stop() {
         task?.cancel()
         task = nil
-        if case .looking = phase { phase = .idle } else if case .trying = phase { phase = .idle }
+        guideOpened = false
+        phase = .idle
     }
 
-    private func live(_ name: String) async {
+    /// A known command-line app: found, signed in by Glossar when it needs an account, tested.
+    private func live(_ entry: AIAppEntry) async {
+        let name = entry.displayName
+        let outcome = await AIAppSetUp.run(
+            entry: entry, runner: ProcessCommandRunner(),
+            progress: { [weak self] progress in
+                Task { @MainActor in
+                    switch progress {
+                    case .testing: self?.phase = .trying(name)
+                    case .signingIn(let code): self?.phase = .signingIn(name, code: code)
+                    }
+                }
+            },
+            test: AIAppSetUp.liveTest())
+        guard !Task.isCancelled else { return }
+        switch outcome {
+        case .works(let recipe):
+            phase = .works(recipe) // saved (and approved) only when the user clicks Use
+        case .notInstalled:
+            phase = .installCLI(name, AIAppSetUp.guideURL(for: .cli(entry)))
+        case .noWay(let error):
+            if case .toolCouldntReachServer = error { phase = .couldntReach(name) } else { phase = .noWay(name) }
+        }
+    }
+
+    /// A name Glossar doesn't know: look for a program of that name and try the usual one-shot ways.
+    private func liveUnknown(_ name: String) async {
         let outcome = await NewBotProbe.run(
             name: name,
             didFind: { await MainActor.run { [weak self] in
@@ -327,15 +461,15 @@ final class NewBotSetUp {
         guard !Task.isCancelled else { return }
         switch outcome {
         case .notFound:
-            message = L10n.tr("Install %@ first, then click Set Up again.", name)
-            phase = .idle
+            phase = .installCLI(name, AIAppSetUp.guideURL(for: .unknown(name)))
         case .noWay:
             phase = .noWay(name)
         case .works(let recipe):
-            phase = .works(recipe)   // saved (and approved) only when the user clicks Use
+            phase = .works(recipe)
         }
     }
 
+    /// A demo run never starts, signs in or saves anything real (C20): a short fake "works".
     private func demo(_ name: String) async {
         try? await Task.sleep(for: .milliseconds(600))
         guard !Task.isCancelled else { return }
@@ -349,15 +483,16 @@ final class NewBotSetUp {
 
 // MARK: - Typed app name → plan
 
-/// Recognises what the user typed (case, spaces and punctuation ignored). Anything else is not a known app.
+/// Recognises what the user typed through `AIAppCatalog` (case, spaces and punctuation ignored). Only the apps with a
+/// one-click Connect give a plan; anything else is set up by `AIAppSetUp`.
 enum PlanNameMatcher {
     static func plan(for typed: String) -> AIPlan? {
-        let key = String(typed.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
-        switch key {
-        case "chatgpt", "openai", "codex": return .chatGPT
-        case "claude", "claudecode", "anthropic": return .claude
-        case "gemini", "google", "antigravity", "agy": return .gemini
-        default: return nil
+        switch AIAppCatalog.match(typed)?.id {
+        case "codex": .chatGPT
+        case "claude-code": .claude
+        case "antigravity": .gemini
+        case "doubao-cli": .doubao
+        default: nil
         }
     }
 }

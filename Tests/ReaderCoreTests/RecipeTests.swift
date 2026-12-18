@@ -195,7 +195,7 @@ private final class SpyLauncher: SubprocessLauncher, @unchecked Sendable {
         #expect(defaults.bool(forKey: ToolRecipe.migratedKey))
 
         try Data("late".utf8).write(to: old.appendingPathComponent("c.json"))
-        ToolRecipe.migrateRecipes(from: old, to: new, defaults: defaults)  // flag set: nothing moves
+        ToolRecipe.migrateRecipes(from: old, to: new, defaults: defaults) // flag set: nothing moves
         #expect(!FileManager.default.fileExists(atPath: new.appendingPathComponent("c.json").path))
     }
 

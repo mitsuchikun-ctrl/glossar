@@ -1,7 +1,5 @@
 import Foundation
 
-// OWNER: Worker B. Signatures frozen (specs/stage2-interfaces.md §4).
-
 public enum AnswerParser {
     /// Markdown for a still-streaming answer: `parse(raw, isComplete: false).markdown()` with an unfinished
     /// structured last line held back (see `MarkdownBlocks.streamingPrefix`).
@@ -20,11 +18,6 @@ public enum AnswerParser {
         let memory = split.bodies.flatMap(parseMemory)
         let capped = Array(memory.prefix(AnswerMarkup.maxMemoryNotesPerAnswer))
         return ParsedAnswer(segments: parseSegments(split.visible, isComplete: isComplete), memory: capped)
-    }
-
-    /// The raw answer without its memory block(s): what goes back to the model as history.
-    public static func strippingMemory(_ raw: String) -> String {
-        splitMemory(raw, isComplete: true).visible.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // MARK: Memory block

@@ -9,15 +9,19 @@ public struct SubprocessSpec: Sendable, Equatable {
     public var workingDirectory: URL
     /// Names removed from the inherited environment.
     public var removedEnvironment: [String]
+    /// Variables added to the environment (after the system proxy and PATH are set, so these win).
+    public var environment: [String: String]
     public var timeout: TimeInterval
 
     public init(executable: URL, arguments: [String], stdin: String? = nil, workingDirectory: URL,
-                removedEnvironment: [String] = [], timeout: TimeInterval = SubscriptionTool.questionTimeout) {
+                removedEnvironment: [String] = [], environment: [String: String] = [:],
+                timeout: TimeInterval = SubscriptionTool.questionTimeout) {
         self.executable = executable
         self.arguments = arguments
         self.stdin = stdin
         self.workingDirectory = workingDirectory
         self.removedEnvironment = removedEnvironment
+        self.environment = environment
         self.timeout = timeout
     }
 }
@@ -150,9 +154,8 @@ final class ProcessBox: @unchecked Sendable {
         var noMask: sigset_t = 0
         posix_spawnattr_setsigmask(&attr, &noMask)
 
-        var env = ProcessInfo.processInfo.environment
-        for name in spec.removedEnvironment { env.removeValue(forKey: name) }
-        env["PATH"] = SubscriptionTool.searchPath(existing: env["PATH"])
+        let env = Self.childEnvironment(spec: spec, inherited: ProcessInfo.processInfo.environment,
+                                        proxy: SystemProxy.current())
         let path = spec.executable.path
         let argv: [UnsafeMutablePointer<CChar>?] = ([path] + spec.arguments).map { strdup($0) } + [nil]
         let envp: [UnsafeMutablePointer<CChar>?] = env.map { strdup("\($0.key)=\($0.value)") } + [nil]
@@ -168,6 +171,19 @@ final class ProcessBox: @unchecked Sendable {
         }
         lock.withLock { pid = child }
         return Pipes(stdin: inPipe.write, stdout: outPipe.read, stderr: errPipe.read)
+    }
+
+    /// The environment of the child: the app's own, minus `removedEnvironment`, plus macOS's system proxy (only
+    /// where the environment doesn't already set one), a PATH that includes the usual tool folders, then
+    /// `spec.environment`.
+    static func childEnvironment(spec: SubprocessSpec, inherited: [String: String], proxy: SystemProxy,
+                                 home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [String: String] {
+        var env = inherited
+        for name in spec.removedEnvironment { env.removeValue(forKey: name) }
+        env.merge(proxy.environment(existing: env)) { old, _ in old }
+        env["PATH"] = SubscriptionTool.searchPath(existing: env["PATH"], home: home)
+        env.merge(spec.environment) { _, new in new }
+        return env
     }
 
     private static func makePipe() throws -> (read: Int32, write: Int32) {
@@ -205,7 +221,7 @@ final class ProcessBox: @unchecked Sendable {
 
     func waitForExit() -> Int32 {
         exited.wait()
-        exited.signal()  // later callers don't block
+        exited.signal() // later callers don't block
         return lock.withLock { exitCode ?? -1 }
     }
 

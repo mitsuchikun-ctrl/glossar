@@ -239,7 +239,7 @@ let sampleRequest = ModelRequest(system: "sys", turns: [ChatTurn(role: .user, te
     }
 
     @Test func groupsCoverEveryKindOnce() {
-        let grouped = [ProviderGroup.international, .chinese, .local, .subscription, .custom].flatMap { ProviderCatalog.presets(in: $0).map(\.kind) }
+        let grouped = [ProviderGroup.international, .chinese, .local, .subscription, .custom].flatMap { group in ProviderCatalog.all.filter { $0.group == group }.map(\.kind) }
         #expect(Set(grouped) == Set(ProviderKind.allCases) && grouped.count == ProviderKind.allCases.count)
     }
 

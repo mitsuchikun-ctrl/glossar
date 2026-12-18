@@ -4,7 +4,7 @@ import ImageIO
 import PDFKit
 import UniformTypeIdentifiers
 
-// OWNER: Worker L (Stage 3). Paragraphs of a page for bilingual reading mode.
+// Paragraphs of a page for bilingual reading mode.
 
 /// One line of page text with its place on the page.
 public struct TextLine: Sendable, Equatable {
@@ -194,6 +194,8 @@ public enum ParagraphMerger {
 public actor ParagraphIndex {
     private let document: PDFDocument?
     private var cache: [Int: [PageParagraph]] = [:]
+    /// Words read from scanned pages: the paragraphs of such a page are built from these, not from the (empty) text layer.
+    private var recognized: [Int: [RecognizedLine]] = [:]
 
     public init(data: Data) {
         self.document = PDFDocument(data: data)
@@ -201,10 +203,27 @@ public actor ParagraphIndex {
 
     public var pageCount: Int { document?.pageCount ?? 0 }
 
+    /// A scanned page was read: its paragraphs are built from these lines from now on.
+    public func setRecognized(_ lines: [RecognizedLine], page index: Int) {
+        recognized[index] = lines
+        cache[index] = nil
+    }
+
     /// The blocks of a page in reading order. A page with (almost) no text is one figure: the whole page.
     public func paragraphs(page index: Int) -> [PageParagraph] {
         if let hit = cache[index] { return hit }
         guard let document, !document.isLocked, index >= 0, index < document.pageCount, let page = document.page(at: index) else { return [] }
+        if let lines = recognized[index], ScanText.assemble(lines).count >= 30 {
+            let box = page.bounds(for: .cropBox)
+            let size = page.rotation % 180 == 0 ? box.size : CGSize(width: box.height, height: box.width)
+            let found = ParagraphMerger.merge(lines: ScanText.textLines(lines, pageSize: size, origin: page.rotation % 180 == 0 ? box.origin : .zero), pageIndex: index).map { p in
+                var p = p
+                p.range = nil // recognised words have no place in the page's string: a click reveals the page
+                return p
+            }
+            cache[index] = found
+            return found
+        }
         let string = (page.string ?? "") as NSString
         var result: [PageParagraph]
         if string.trimmingCharacters(in: .whitespacesAndNewlines).count < 30 {

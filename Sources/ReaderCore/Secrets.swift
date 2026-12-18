@@ -61,7 +61,7 @@ public struct KeychainStore: SecretStore {
     public func read(account: String) -> String? {
         if let value = copy(account, dataProtection: true) { return value }
         guard let legacy = copy(account, dataProtection: false) else { return nil }
-        // Move a Stage 1 key across so later reads (and rebuilds) don't touch the legacy keychain.
+        // Move an early-version key across so later reads (and rebuilds) don't touch the legacy keychain.
         if store(Data(legacy.utf8), account: account, dataProtection: true) == errSecSuccess {
             SecItemDelete(query(account, dataProtection: false) as CFDictionary)
         }

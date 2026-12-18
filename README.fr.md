@@ -76,4 +76,4 @@ Glossar est un logiciel libre : vous pouvez le redistribuer et/ou le modifier se
 
 ## État
 
-Dernière version : 0.3. Vos retours et rapports de bogues sont les bienvenus dans [Issues](../../issues).
+Dernière version : 0.4. Vos retours et rapports de bogues sont les bienvenus dans [Issues](../../issues).

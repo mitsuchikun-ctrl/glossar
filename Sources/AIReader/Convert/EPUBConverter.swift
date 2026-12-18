@@ -2,7 +2,6 @@ import Foundation
 import PDFKit
 import ReaderCore
 
-// OWNER: Stage 5 Worker B.
 
 enum EPUBConverter {
     /// An .epub's chapters laid out as pages in spine order, the book's table of contents as the PDF outline.
@@ -19,7 +18,7 @@ enum EPUBConverter {
         var chapters: [Chapter] = []
         let total = book.spine.count
         for (index, path) in book.spine.enumerated() {
-            try Task.checkCancellation()  // the window closed while a long book was still being laid out
+            try Task.checkCancellation() // the window closed while a long book was still being laid out
             progress?(index, total)
             do {
                 let file = book.folder.appendingPathComponent(book.renderPaths[path] ?? path)
@@ -27,9 +26,9 @@ enum EPUBConverter {
             } catch is CancellationError {
                 throw CancellationError()
             } catch EPUBPageRenderer.RenderError.timedOut {
-                throw ConversionError.unreadable  // a chapter WebKit can't finish in 30 s
+                throw ConversionError.unreadable // a chapter WebKit can't finish in 30 s
             } catch {
-                continue  // one bad chapter doesn't sink the book
+                continue // one bad chapter doesn't sink the book
             }
         }
         progress?(total, total)
@@ -55,7 +54,7 @@ enum EPUBConverter {
 
     private nonisolated static func merged(_ chapters: [Chapter], toc: [EPUBTOCEntry], title: String?) throws -> Data {
         let output = PDFDocument()
-        var keepAlive: [PDFDocument] = []  // chapter PDFs own the pages moved into `output`
+        var keepAlive: [PDFDocument] = [] // chapter PDFs own the pages moved into `output`
         var chapterStart: [String: Int] = [:]
         var chapterOrder: [String] = []
         for chapter in chapters {
@@ -129,7 +128,7 @@ enum EPUBConverter {
                         renderPaths[entry.path] = copy
                     }
                 } else if isHTML || lower.hasSuffix("xhtml") || lower.hasSuffix(".xml") || lower.hasSuffix(".svg") {
-                    bytes = EPUBPackage.removingNetworkHints(data: bytes)  // pages a chapter may frame, any charset
+                    bytes = EPUBPackage.removingNetworkHints(data: bytes) // pages a chapter may frame, any charset
                 }
                 let url = folder.appendingPathComponent(entry.path)
                 try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

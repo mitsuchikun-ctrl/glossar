@@ -21,7 +21,7 @@ public struct ContextInput: Sendable {
     /// App language: answers use it; Translate goes into it (or the other way if the quote is already in it).
     public var language: AppLanguage
     public var rules: AnswerRuleStyle
-    /// Translate target (Stage 4): the document's choice; `.automatic` keeps the old behaviour.
+    /// Translate target: the document's choice; `.automatic` keeps the old behaviour.
     public var translateTo: TranslationChoice = .automatic
     /// Local model (LM Studio / Ollama): Translate then sends only the passage, to keep it fast.
     public var isLocal = false
@@ -36,17 +36,16 @@ public struct ContextInput: Sendable {
     /// The whole answer a quote was selected in. Used (instead of the PDF text around the quote) when the
     /// quote's source is `.answer`.
     public var answerContext: String?
-    /// Box and ask (Stage 3): pictures passed through to `ModelRequest.images` unchanged.
+    /// Box and ask: pictures passed through to `ModelRequest.images` unchanged.
     public var images: [ImageAttachment] = []
     /// Box and ask: the caption or heading nearest the box (e.g. "Figure 3: NEV retail by month"), if found.
     public var areaCaption: String?
-    /// Stage 6 reading partner: the chosen role and the user's profile. Both go into the stable system prompt
+    /// Reading partner: the chosen role and the user's profile. Both go into the stable system prompt
     /// right after the rules; Translate ignores them (it stays lean for local models).
     public var role: PartnerRole = .partner
     public var profile: ReaderProfile = ReaderProfile()
 
-    // Signature frozen (specs/stage2-interfaces.md §6). Worker B may add parameters with defaults only.
-    public init(title: String? = nil, headings: [String] = [], nearestHeading: String? = nil, pageNumber: Int? = nil,
+        public init(title: String? = nil, headings: [String] = [], nearestHeading: String? = nil, pageNumber: Int? = nil,
                 before: String = "", after: String = "", quote: QuoteRef? = nil, kind: RequestKind,
                 question: String = "", history: [ChatTurn] = [],
                 language: AppLanguage = .english, rules: AnswerRuleStyle = .full,
@@ -327,7 +326,7 @@ public struct ContextBuilder: Sendable {
         return out.map { (order: $0.0, line: $0.1) }
     }
 
-    /// Role paragraph and profile line (Stage 6). None for Translate; the default role adds nothing.
+    /// Role paragraph and profile line. None for Translate; the default role adds nothing.
     public static func partnerLines(kind: RequestKind, role: PartnerRole, profile: ReaderProfile) -> [String] {
         guard kind != .translate else { return [] }
         return [role.promptParagraph, profile.promptLine].compactMap { $0 }

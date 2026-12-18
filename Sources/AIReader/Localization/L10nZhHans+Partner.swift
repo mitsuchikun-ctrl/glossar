@@ -17,7 +17,6 @@ extension L10nZhHans {
         "New Role\u{2026}": "新建角色\u{2026}",
         "Edit \u{201C}%@\u{201D}\u{2026}": "编辑\u{201C}%@\u{201D}\u{2026}",
         "Delete \u{201C}%@\u{201D}": "删除\u{201C}%@\u{201D}",
-        "Reading partner role": "阅读伙伴的角色",
         "Reading partner role: %@": "阅读伙伴的角色：%@",
         "New Role": "新建角色",
         "Edit Role": "编辑角色",
@@ -33,9 +32,6 @@ extension L10nZhHans {
         "Native": "母语",
         "Field": "领域",
         "Interests": "兴趣",
-        "e.g. battery industry analyst": "例如：电池行业分析师",
-        "e.g. EV supply chain, policy": "例如：电动车供应链、政策",
-        "Sent with your questions so answers fit you.": "随问题一起发送，让回答更适合你。",
         // Backlog sweep 2026-12-11 (chat & sidebar)
         "Type a question, or use Translate or Explain.": "先输入问题，或使用“翻译”或“解释”。",
         "Chat cleared": "对话已清除",

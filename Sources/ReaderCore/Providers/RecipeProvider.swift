@@ -1,6 +1,6 @@
 import Foundation
 
-// OWNER: Stage 4 Worker 2 (AI bots as recipes). Runs a user-added `ToolRecipe` (IDEAS §5 "AI Bot").
+// Runs a user-added `ToolRecipe` (IDEAS §5 "AI Bot").
 
 /// Turns a recipe into one command. Pure data, so tests can check it. Never a shell: the program gets an
 /// argument array, and `{prompt}` / `{model}` are filled in inside single arguments (never split, never escaped).
@@ -9,7 +9,8 @@ public enum RecipeCommand {
     /// when there is no model (together with the flag right before it in the template, e.g. `--model {model}`), so
     /// the tool picks. Only that paired flag goes, never an earlier unrelated argument.
     /// Text inside the prompt is never scanned again, so a `{model}` in a document stays as it is.
-    public static func arguments(_ template: [String], model: String, prompt: String?) -> [String] {
+    /// `{folder}` is the empty work folder of this run (for tools that take a working folder as an argument).
+    public static func arguments(_ template: [String], model: String, prompt: String?, folder: String = "") -> [String] {
         var out: [String] = []
         for (index, arg) in template.enumerated() {
             if model.isEmpty {
@@ -18,7 +19,7 @@ public enum RecipeCommand {
                 if arg.hasPrefix("-"), index + 1 < template.count, template[index + 1] == "{model}" { continue }
             }
             let pieces = arg.components(separatedBy: "{prompt}")
-                .map { $0.replacingOccurrences(of: "{model}", with: model) }
+                .map { $0.replacingOccurrences(of: "{model}", with: model).replacingOccurrences(of: "{folder}", with: folder) }
             out.append(pieces.joined(separator: prompt ?? ""))
         }
         return out
@@ -32,11 +33,11 @@ public enum RecipeCommand {
         case .argument:
             guard prompt.utf8.count <= SubscriptionTool.maxArgumentBytes else { throw ReaderError.contextTooLong }
             return SubprocessSpec(executable: URL(fileURLWithPath: recipe.program),
-                                  arguments: arguments(recipe.arguments, model: model, prompt: prompt),
+                                  arguments: arguments(recipe.arguments, model: model, prompt: prompt, folder: workDirectory.path),
                                   stdin: nil, workingDirectory: workDirectory, timeout: timeout)
         case .stdin:
             return SubprocessSpec(executable: URL(fileURLWithPath: recipe.program),
-                                  arguments: arguments(recipe.arguments, model: model, prompt: ""),
+                                  arguments: arguments(recipe.arguments, model: model, prompt: "", folder: workDirectory.path),
                                   stdin: prompt, workingDirectory: workDirectory, timeout: timeout)
         }
     }
@@ -127,24 +128,33 @@ public struct RecipeProvider: ModelProvider {
                     workDirectory = dir
                     let spec = try RecipeCommand.makeSpec(recipe: recipe, model: model, prompt: SubscriptionTool.fullPrompt(request),
                                                           workDirectory: dir, timeout: timeout)
-                    var sawLine = false
-                    do {
-                        for try await line in launcher.launch(spec) {
-                            try Task.checkCancellation()
-                            switch recipe.output {
-                            case .text:
-                                continuation.yield(.text(sawLine ? "\n" + line : line))
-                                sawLine = true
-                            case .jsonl:
-                                if let text = JSONLineField.extract(line, path: recipe.textField ?? ""), !text.isEmpty {
-                                    continuation.yield(.text(text))
+                    // A network drop (VPN, proxy) is tried once more by itself before anything is shown.
+                    var attempt = 0
+                    while true {
+                        var sawLine = false
+                        do {
+                            for try await line in launcher.launch(spec) {
+                                try Task.checkCancellation()
+                                switch recipe.output {
+                                case .text:
+                                    continuation.yield(.text(sawLine ? "\n" + line : line))
+                                    sawLine = true
+                                case .jsonl:
+                                    if let text = JSONLineField.extract(line, path: recipe.textField ?? ""), !text.isEmpty {
+                                        sawLine = true
+                                        continuation.yield(.text(text))
+                                    }
                                 }
                             }
+                            break
+                        } catch let failure as SubprocessFailure {
+                            if !sawLine, attempt == 0, ToolFailure.isNetworkDrop(failure.stderr) {
+                                attempt += 1
+                                try await Task.sleep(for: .seconds(1.5))
+                                continue
+                            }
+                            throw Self.error(for: failure, name: recipe.name)
                         }
-                    } catch let failure as SubprocessFailure {
-                        let detail = failure.stderr.split(separator: "\n").first.map(String.init) ?? ""
-                        throw ReaderError.other(detail.isEmpty ? "\(recipe.name) stopped (exit \(failure.exitCode))."
-                                                               : "\(recipe.name): \(detail)")
                     }
                     continuation.finish()
                 } catch {
@@ -156,4 +166,12 @@ public struct RecipeProvider: ModelProvider {
     }
 
     public func listModels() async throws -> [String] { recipe.models }
+
+    /// A failed run in plain words: a dropped connection says so; otherwise the tool's first lines (never raw JSON
+    /// beyond a short cut).
+    static func error(for failure: SubprocessFailure, name: String) -> ReaderError {
+        if ToolFailure.isNetworkDrop(failure.stderr) { return .toolCouldntReachServer(name) }
+        let detail = failure.stderr.split(separator: "\n").first.map(String.init) ?? ""
+        return .other(detail.isEmpty ? "\(name) stopped (exit \(failure.exitCode))." : "\(name): \(detail)")
+    }
 }

@@ -42,6 +42,32 @@ private final class Tries: @unchecked Sendable {
         #expect(NewBotProbe.candidatePaths(for: "Sudo", home: home, path: nil).isEmpty)
     }
 
+    @Test func moreSystemToolsAreDenied() {
+        for name in ["deno", "bun", "pwsh", "tclsh", "expect", "nohup", "nice", "time", "timeout", "git", "docker",
+                     "sqlite3", "ditto", "python3.12", "python3.9", "node22", "node-20", "pip3.11", "Python3.13"] {
+            #expect(NewBotProbe.isDenied(name), "\(name)")
+            #expect(!NewBotProbe.isSafe(path: "/opt/homebrew/bin/\(name)", resolve: noResolve), "\(name)")
+            #expect(NewBotProbe.candidatePaths(for: name, home: home, path: "/usr/local/bin").isEmpty, "\(name)")
+        }
+        // Names that only start like a denied one are fine.
+        #expect(!NewBotProbe.isDenied("nodemon"))
+        #expect(!NewBotProbe.isDenied("bunny"))
+        #expect(!NewBotProbe.isDenied("grok"))
+    }
+
+    @Test func folderCheckIgnoresCase() {
+        #expect(!NewBotProbe.isSafe(path: "/USR/BIN/grok", resolve: noResolve))
+        #expect(!NewBotProbe.isSafe(path: "/system/Library/grok", resolve: noResolve))
+        #expect(!NewBotProbe.isSafe(path: "/opt/homebrew/bin/grok", resolve: { _ in "/Bin/grok" }))
+    }
+
+    @Test func relativePathEntriesAreIgnored() {
+        let paths = NewBotProbe.candidatePaths(for: "grok", home: home, path: ".:bin:../x:/custom/bin")
+        #expect(paths.contains("/custom/bin/grok"))
+        #expect(!paths.contains { $0.hasPrefix(".") || $0.hasPrefix("bin/") || $0.hasPrefix("../") })
+        #expect(paths.allSatisfy { $0.hasPrefix("/") })
+    }
+
     @Test func locateSkipsUnsafeAndMissing() {
         let found = NewBotProbe.locate("grok", home: home, path: "/usr/bin:/opt/homebrew/bin",
                                        isExecutable: { $0 == "/usr/bin/grok" || $0 == "/opt/homebrew/bin/grok" },

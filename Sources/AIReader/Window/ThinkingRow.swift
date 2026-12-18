@@ -73,7 +73,7 @@ struct ThinkTip: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button(L10n.tr("Open Settings\u{2026}"), action: openSettings)
-                .buttonStyle(.bordered).controlSize(.small)
+                .quietAction()
         }
     }
 }

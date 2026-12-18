@@ -1,6 +1,5 @@
 import Foundation
 
-// SHARED (Stage 2 round 1 fixes). Owner: main session. Workers read/call; do not edit.
 // Remembers per model whether it has been seen thinking (reasoning before answering),
 // and whether the one-time "this model thinks" tip was already shown.
 @MainActor

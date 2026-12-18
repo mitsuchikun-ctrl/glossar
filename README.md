@@ -76,4 +76,4 @@ Glossar is free software: you can redistribute it and/or modify it under the ter
 
 ## Status
 
-Latest version: 0.3. Feedback and bug reports are welcome in [Issues](../../issues).
+Latest version: 0.4. Feedback and bug reports are welcome in [Issues](../../issues).

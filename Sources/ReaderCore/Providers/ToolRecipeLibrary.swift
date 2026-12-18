@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-// OWNER: Stage 4 Worker 2. The file side of `ToolRecipeStore` (AIReader), here so it can be unit-tested.
+// The file side of `ToolRecipeStore` (AIReader), here so it can be unit-tested.
 
 /// Built-in recipes plus the JSON recipes in a folder. No network, no running any tool.
 public enum ToolRecipeLibrary {

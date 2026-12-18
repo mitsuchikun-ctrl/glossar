@@ -136,7 +136,7 @@ public enum AgyOutputDecoder {
         let trimmed = output.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         guard let data = trimmed.data(using: .utf8), let json = try? JSONSerialization.jsonObject(with: data) else {
-            return [.text(trimmed)]   // not JSON: the plain answer
+            return [.text(trimmed)] // not JSON: the plain answer
         }
         if let dict = json as? [String: Any] {
             if let err = errorText(dict) { throw SubscriptionErrors.map(err, kind: .geminiAgy, model: model) }

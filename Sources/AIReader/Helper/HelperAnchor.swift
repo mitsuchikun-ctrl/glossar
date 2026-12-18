@@ -2,9 +2,6 @@ import AppKit
 import Observation
 import SwiftUI
 
-// OWNER: Stage 7 Worker 1 (Guide layer). Step 0 wrote a working first version; W1 may improve the body,
-// keep the signatures (specs/stage7-interfaces.md §1).
-//
 // Why a registry and not anchorPreference: toolbar items, the Settings window and sheets are outside the
 // document content's preference tree. Each tagged control reports its frame in its own window's coordinates;
 // the overlay of that window reads it.
@@ -39,10 +36,24 @@ final class HelperAnchorRegistry {
     }
 }
 
+extension EnvironmentValues {
+    /// False on the invisible copies of a view that only measure it (Settings → Model): they must not register anchors.
+    @Entry var helperAnchorsEnabled = true
+}
+
 extension View {
     /// Tags a control so the guide can point at it.
     func helperAnchor(_ id: HelperAnchorID) -> some View {
-        background(HelperAnchorReporter(id: id))
+        modifier(HelperAnchorTag(id: id))
+    }
+}
+
+private struct HelperAnchorTag: ViewModifier {
+    let id: HelperAnchorID
+    @Environment(\.helperAnchorsEnabled) private var enabled
+
+    func body(content: Content) -> some View {
+        if enabled { content.background(HelperAnchorReporter(id: id)) } else { content }
     }
 }
 
@@ -127,10 +138,16 @@ private struct HelperAnchorReporter: NSViewRepresentable {
             }
             // A control that slides in (the sidebar's show transition) moves without another layout pass:
             // look again once the motion has settled, so the guide never keeps a mid-animation frame.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            // One pending look: a new call replaces it instead of adding another timer.
+            settleItem?.cancel()
+            let item = DispatchWorkItem { [weak self] in
                 MainActor.assumeIsolated { self?.reportNow() }
             }
+            settleItem = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: item)
         }
+
+        private var settleItem: DispatchWorkItem?
 
         private func reportNow() {
             guard let id, let window else { return }
@@ -146,6 +163,8 @@ private struct HelperAnchorReporter: NSViewRepresentable {
         }
 
         func forget() {
+            settleItem?.cancel()
+            settleItem = nil
             if let scrollToken { NotificationCenter.default.removeObserver(scrollToken) }
             scrollToken = nil
             if let resizeToken { NotificationCenter.default.removeObserver(resizeToken) }

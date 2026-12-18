@@ -1,8 +1,6 @@
 import Foundation
 
-// SHARED, FROZEN (Stage 2 Step 0). Contract and exact model-facing format: specs/stage2-interfaces.md §4.
-
-/// Wire format the model is asked to write (parsed by `AnswerParser`, Worker B).
+/// Wire format the model is asked to write (parsed by `AnswerParser`).
 ///
 ///     Quote:   [[p.12: exact words from the document]]      (this tab's document)
 ///              [[D2 p.3: exact words]]                       (another document of the session)
@@ -12,10 +10,7 @@ import Foundation
 ///              - User concluded both sources agree within 2%
 ///              </memory>                                     (last thing in the answer; Explain/Ask only)
 public enum AnswerMarkup {
-    public static let quoteOpen = "[["
-    public static let quoteClose = "]]"
     public static let memoryOpen = "<memory>"
-    public static let memoryClose = "</memory>"
     public static let maxMemoryNotesPerAnswer = 3
     public static let maxMemoryNoteChars = 160
 }

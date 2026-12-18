@@ -2,7 +2,6 @@ import Foundation
 import Observation
 import ReaderCore
 
-// SHARED SIGNATURES (Stage 4 Step 0), implementation: Worker 3.
 
 /// The translation language: a Settings default, a per-document choice (set from bilingual mode), recent picks.
 /// Stored in UserDefaults as JSON (not in `--demo`, which keeps everything in memory).

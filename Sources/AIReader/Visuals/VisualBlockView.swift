@@ -2,7 +2,6 @@ import AppKit
 import ReaderCore
 import SwiftUI
 
-// OWNER: Worker P (Pictures in answers). Signature is SHARED and frozen: `VisualBlockView(kind:source:)`.
 // A fenced ```chart / ```mermaid / ```svg block from an answer, drawn natively and offline.
 // An empty source means the block is still streaming: a quiet "Drawing…" instead of half a picture.
 struct VisualBlockView: View {

@@ -1,7 +1,7 @@
 import AppKit
 import ReaderCore
 
-// OWNER: Stage 6 Worker 2 (Share export). What is shared, depending on where Share was clicked (IDEAS §6).
+// What is shared, depending on where Share was clicked (IDEAS §6).
 
 /// The Markdown to share, plus what Glossar's own items need (file names, the part appended to an Obsidian note).
 struct SharePayload {

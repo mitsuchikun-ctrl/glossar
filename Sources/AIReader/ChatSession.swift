@@ -3,7 +3,7 @@ import Observation
 import ReaderCore
 
 enum MessageState: Equatable {
-    case waiting          // sent, no word yet: small spinner
+    case waiting // sent, no word yet: small spinner
     case streaming
     case done
     case stopped
@@ -101,7 +101,7 @@ final class ChatSession {
     }
     /// Called right after a request is sent (the window clears the document selection; the quote stays in the chat).
     @ObservationIgnored var onSend: (() -> Void)?
-    /// A Box and ask thumbnail was clicked: page (0-based) and box rect in page space. Set by ReaderModel (frozen hook).
+    /// A Box and ask thumbnail was clicked: page (0-based) and box rect in page space. Set by ReaderModel.
     @ObservationIgnored var onRevealArea: ((Int, CGRect) -> Void)?
     /// A question that is not a Box and ask question was sent (the box's faint outline goes away).
     @ObservationIgnored var onQuestionAsked: (() -> Void)?
@@ -537,7 +537,7 @@ final class ChatSession {
                     }
                 }
                 input.history = history
-                // Reading partner (Stage 6): role + profile in the stable system part; Translate ignores them.
+                // Reading partner: role + profile in the stable system part; Translate ignores them.
                 input.role = self.settings.role
                 input.profile = self.settings.profile
                 input.currentDocument = self.handle.flatMap { self.topic?.document($0) }

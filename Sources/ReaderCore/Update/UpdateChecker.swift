@@ -1,7 +1,6 @@
 import Foundation
 
-// OWNER: Stage 7 Worker 4 (Update check). Step-0 stubs: replace the bodies, keep the signatures
-// (specs/stage7-interfaces.md §3). Pure logic, no network (the network side is GitHubUpdateChecker.swift).
+// Pure logic, no network (the network side is GitHubUpdateChecker.swift).
 
 /// The newest published release.
 public struct ReleaseInfo: Sendable, Equatable {

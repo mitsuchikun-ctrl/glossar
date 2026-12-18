@@ -1,6 +1,6 @@
 import Foundation
 
-// OWNER: Stage 6 Worker 1 (Notes). Pure helpers for saving notes and vocabulary (tested in NotesTests).
+// Pure helpers for saving notes and vocabulary (tested in NotesTests).
 
 public enum NoteRules {
     /// A quote short enough to be a word or phrase for `Vocabulary.md`: at most 4 words, or at most 12 CJK characters.

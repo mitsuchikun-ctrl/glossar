@@ -6,16 +6,16 @@ enum LaunchOptions {
 
     static let probePath: String? = args.first { $0.hasPrefix("--launch-probe=") }.map { String($0.dropFirst("--launch-probe=".count)) }
     static let isDemoTabs: Bool = args.contains("--demo-tabs")
-    /// Stage 7: `--demo-helper` opens the sample like `--demo` and starts the "Set up AI" helper (sidebar closed,
+    /// `--demo-helper` opens the sample like `--demo` and starts the "Set up AI" helper (sidebar closed,
     /// finished state ignored and never saved). Plain `--demo` never shows the helper.
     static let demoHelper: Bool = args.contains("--demo-helper")
     static let isDemo: Bool = args.contains("--demo") || isDemoTabs || demoHelper || probePath != nil
     static let demoQuote: String? = args.first { $0.hasPrefix("--demo-quote=") }.map { String($0.dropFirst("--demo-quote=".count)) }
-    /// Stage 3 (Worker L reads it): `--demo-bilingual` opens the sample in bilingual mode.
+    /// `--demo-bilingual` opens the sample in bilingual mode.
     static let demoBilingual: Bool = args.contains("--demo-bilingual")
-    /// Stage 3 (Worker B parses it): `--demo-box=<page>,<x>,<y>,<w>,<h>` (1-based page, PDF points) opens with that box and its bubble.
+    /// `--demo-box=<page>,<x>,<y>,<w>,<h>` (1-based page, PDF points) opens with that box and its bubble.
     static let demoBox: String? = args.first { $0.hasPrefix("--demo-box=") }.map { String($0.dropFirst("--demo-box=".count)) }
-    /// Stage 5 test hook: `--convert=<in.docx|in.epub>|<out.pdf>` converts one file, writes the PDF and quits
+    /// Test hook: `--convert=<in.docx|in.epub>|<out.pdf>` converts one file, writes the PDF and quits
     /// (exit 0, or 1 with the error on stderr). No window opens.
     static let convertJob: (input: URL, output: URL)? = args.first { $0.hasPrefix("--convert=") }.flatMap { arg in
         let parts = arg.dropFirst("--convert=".count).split(separator: "|", maxSplits: 1).map(String.init)

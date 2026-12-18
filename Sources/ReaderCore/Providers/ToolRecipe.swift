@@ -1,7 +1,5 @@
 import Foundation
 
-// SHARED, FROZEN (Stage 4 Step 0). Contract: specs/stage4-interfaces.md. Runner and store: Worker 2.
-
 /// How to ask a command-line AI tool one question (IDEAS §5 "AI Bot"). Built-in bots (Claude Code, Codex,
 /// Gemini) and user-added ones are all recipes. Recipes are JSON files in `ToolRecipe.folder`.
 public struct ToolRecipe: Sendable, Equatable, Codable, Identifiable {
@@ -63,7 +61,7 @@ public struct ToolRecipe: Sendable, Equatable, Codable, Identifiable {
             try? fm.createDirectory(at: new, withIntermediateDirectories: true)
             for file in files {
                 let target = new.appendingPathComponent(file.lastPathComponent)
-                guard !fm.fileExists(atPath: target.path) else { continue }  // the new folder's copy wins
+                guard !fm.fileExists(atPath: target.path) else { continue } // the new folder's copy wins
                 if (try? fm.moveItem(at: file, to: target)) == nil { leftBehind = true }
             }
             if (try? fm.contentsOfDirectory(atPath: old.path))?.isEmpty == true { try? fm.removeItem(at: old) }

@@ -1,8 +1,5 @@
 import Foundation
 
-// OWNER: Worker L. `init(config:)` and the `TranslationPaging` conformance are frozen
-// (specs/stage3-interfaces.md §4).
-
 /// Numbered-paragraph prompt and answer parsing for one page of translation.
 public enum TranslationFormat {
     public static func system(target: TranslationLanguage, glossary: String?) -> String {

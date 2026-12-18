@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import ReaderCore
 
-// Stage 4, Worker 1: "Connect a model". Keys below are made-up shapes, not real keys.
+// "Connect a model". Keys below are made-up shapes, not real keys.
 
 @Suite struct KeyServiceGuessTests {
     @Test func knownPrefixes() {

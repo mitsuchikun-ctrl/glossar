@@ -1,7 +1,7 @@
 import Foundation
 
 /// Instruction text for each kind of request. Kept in one place so tests and the demo can see it.
-/// The 10 answer rules are IDEAS.md §4a; the quote and memory markup is specs/stage2-interfaces.md §4.
+/// The 10 answer rules are IDEAS.md §4a; the quote and memory markup is
 public enum Prompts {
     public static func system(kind: RequestKind, language answerLanguage: AppLanguage, translateTo: TranslationLanguage,
                               rules: AnswerRuleStyle) -> String {

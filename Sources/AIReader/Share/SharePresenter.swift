@@ -3,7 +3,7 @@ import ReaderCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-// OWNER: Stage 6 Worker 2 (Share export). Apple's share picker with Glossar's own items on top (IDEAS §6):
+// Apple's share picker with Glossar's own items on top (IDEAS §6):
 // Save as Markdown…, Save to Obsidian Vault, Copy as Rich Text, Copy as Markdown.
 
 /// What happened, for a quiet confirmation on the button that opened the picker.

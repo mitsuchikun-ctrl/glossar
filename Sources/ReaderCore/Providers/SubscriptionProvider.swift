@@ -56,6 +56,7 @@ public struct SubscriptionProvider: ModelProvider {
                     var current = model
                     while RefusedModels.contains(tool, current), let next = tool.nextModel(after: current) { current = next }
                     var retried = false
+                    var networkRetried = false
                     while true {
                         let spec = try tool.makeSpec(executable: executable, model: current, request: request,
                                                      workDirectory: dir, timeout: timeout)
@@ -71,6 +72,10 @@ public struct SubscriptionProvider: ModelProvider {
                             continuation.yield(.text(Self.modelSwitchNote(from: current, to: next)))
                             current = next
                             retried = true
+                        } catch ReaderError.toolCouldntReachServer where !sawOutput && !networkRetried {
+                            // A network drop (VPN, proxy): one more try by itself before showing anything.
+                            networkRetried = true
+                            try await Task.sleep(for: .seconds(1.5))
                         }
                     }
                     continuation.finish()
@@ -87,8 +92,9 @@ public struct SubscriptionProvider: ModelProvider {
                             sawOutput: inout Bool) async throws {
         var claude = ClaudeCodeStreamDecoder(model: model)
         var codex = CodexEventDecoder(model: model)
-        var buffered: [String] = []   // agy: the whole document, decoded at the end
-        var tail = ""                 // last lines, for error mapping when the process fails
+        var buffered: [String] = [] // agy: the whole document, decoded at the end
+        var tail = "" // last lines, for error mapping when the process fails
+        let name = tool.kind.displayName
         do {
             for try await line in launcher.launch(spec) {
                 try Task.checkCancellation()
@@ -100,15 +106,21 @@ public struct SubscriptionProvider: ModelProvider {
                 if tool != .claudeCode { tail = String((tail + "\n" + line).suffix(600)) }
             }
             if tool == .gemini {
-                for e in try AgyOutputDecoder.decode(buffered.joined(separator: "\n"), model: model) { sawOutput = true; continuation.yield(e) }
+                let output = buffered.joined(separator: "\n")
+                try ToolFailure.checkAgyReply(output, appName: name)
+                for e in try AgyOutputDecoder.decode(output, model: model) { sawOutput = true; continuation.yield(e) }
             }
         } catch let failure as SubprocessFailure {
             let text = [failure.stderr, tool == .codex ? codex.pendingError : "", tail].joined(separator: "\n")
             let mapped = SubscriptionErrors.map(text, kind: tool.kind, model: model)
+            if case .other = mapped, ToolFailure.isNetworkDrop(text) { throw ReaderError.toolCouldntReachServer(name) }
             if case .other(let detail) = mapped, detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 throw ReaderError.other("\(tool.kind.displayName) stopped (exit \(failure.exitCode)).")
             }
-            throw mapped
+            throw ToolFailure.refine(mapped, appName: name)
+        } catch let error as ReaderError {
+            // Error JSON the tool printed itself (Claude Code result, Codex turn.failed, agy): never shown raw.
+            throw ToolFailure.refine(error, appName: name)
         }
     }
 

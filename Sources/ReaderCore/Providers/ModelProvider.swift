@@ -26,7 +26,7 @@ public struct ProviderConfig: Sendable, Equatable {
             guard let tool = SubscriptionTool(kind: kind), let exe = tool.locate() else { throw ReaderError.toolNotInstalled(kind) }
             return SubscriptionProvider(tool: tool, model: model, executable: exe)
         case .customTool:
-            guard let recipe, recipe.enabled else { throw ReaderError.toolNotInstalled(kind) }
+            guard let recipe, recipe.enabled else { throw ReaderError.toolNotInstalled(kind, name: self.recipe?.name) }
             return try ToolRecipeRunner.makeProvider(recipe: recipe, model: model)
         default:
             if kind.preset.needsAPIKey, (apiKey ?? "").isEmpty { throw ReaderError.noAPIKey }

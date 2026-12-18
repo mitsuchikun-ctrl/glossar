@@ -1,6 +1,6 @@
 import Foundation
 
-// OWNER: Stage 7 Worker 4. The one file outside ReaderCore/Providers allowed to use the network (build.sh
+// The one file outside ReaderCore/Providers allowed to use the network (build.sh
 // network_guard): a single GET to GitHub's latest-release API, no document data, only when the user asks.
 
 public struct GitHubUpdateChecker: UpdateChecker {

@@ -50,14 +50,11 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
     }
 
     @Test func lmStudioVisionListFromFixture() throws {
-        let vision = ImageCapability.parseLMStudioVisionModels(Data(try fixture("lmstudio_v0_models.json").utf8))
+        let listing = ModelDiscovery.parseLMStudioV0(Data(try fixture("lmstudio_v0_models.json").utf8))
+        let vision = listing.vision
         #expect(vision == ["gemma-4-12b"])
-        #expect(ImageCapability.parseLMStudioVisionModels(Data("nope".utf8)).isEmpty)
         #expect(ImageCapability.supportsImages(kind: .lmStudio, model: "my-custom-vlm", lmStudioVisionModels: ["my-custom-vlm"]))
         #expect(!ImageCapability.supportsImages(kind: .lmStudio, model: "qwen3.8-27b-mlx", lmStudioVisionModels: vision))
-        // The discovery listing carries the same set.
-        let listing = ModelDiscovery.parseLMStudioV0(Data(try fixture("lmstudio_v0_models.json").utf8))
-        #expect(listing.vision == ["gemma-4-12b"])
     }
 }
 
@@ -88,7 +85,7 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
         let url = URL(string: "http://localhost:1234/v1")!
         let body = try json(OpenAICompatibleProvider.makeRequest(baseURL: url, model: "gemma-4-12b", request: imageRequest()))
         let messages = try #require(body["messages"] as? [[String: Any]])
-        #expect(messages.count == 4)   // system + 3 turns
+        #expect(messages.count == 4) // system + 3 turns
         #expect(messages[1]["content"] as? String == "Earlier question")
         let parts = try #require(messages[3]["content"] as? [[String: Any]])
         #expect(parts.map { $0["type"] as? String } == ["text", "image_url", "text"])

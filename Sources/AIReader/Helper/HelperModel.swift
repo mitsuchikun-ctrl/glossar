@@ -3,15 +3,19 @@ import Foundation
 import Observation
 import ReaderCore
 
-// OWNER: Stage 7 Worker B (Helper flow). Contract: specs/stage7-round1.md. The guide layer reads this model
-// (stops, currentIndex, position, next/back/skip); Step-0 hooks in ReaderWindow / SettingsView call it.
+// The helper's state. Script: (every line is one short sentence starting with the
+// action; a second line only warns). The guide layer reads this model (stops, currentIndex, position, next/back/
+// skip); hooks in ReaderWindow, Settings and Add AI Bot call it. One-time tips live in TipCenter and are shown
+// through the same label and ring (`currentStop` falls back to the tip when no guide runs).
 
-/// The two guides of the helper. Each starts on its own and is remembered separately.
+/// The three guides of the helper. Each starts on its own.
 enum HelperGuide: Hashable, Sendable {
-    /// Welcome, then the real Settings page, then "Your AI is ready." (no counter).
+    /// Welcome card, then the real Settings page, then "Your AI is ready!" (no counter).
     case setUpAI
-    /// Select words, sidebar, ask field, box, "You're ready." (counts "n of m").
+    /// The User Guide: select, sidebar, ask, Box, roles, pin, "Happy reading!", then "See more?" (counts "n of 7").
     case readingTour
+    /// "Show me more": eight optional steps, offered at the end of the User Guide.
+    case moreTour
 }
 
 /// The helper: one guide at a time, shown on the front Glossar window. Setup points at the real Settings
@@ -20,20 +24,27 @@ enum HelperGuide: Hashable, Sendable {
 @MainActor @Observable
 final class HelperModel {
     /// Set by the Add AI Bot window (AddBotSheet) so the guide follows Set Up.
-    var addBotState: AddBotGuideState = .none
+    var addBotState: AddBotGuideState = .none {
+        didSet {
+            if case .installCLI = addBotState { return }
+            leftForOfficialGuide = false
+            backFromOfficialGuide = false
+        }
+    }
     static let shared = HelperModel()
 
     /// UserDefaults keys: true once that guide was skipped or finished.
     static let finishedKey = "setupHelperFinished"
     static let tourFinishedKey = "readingTourFinished"
 
-    /// The way picked on the "Connect with" control.
+    /// The way picked in Settings (what the chain of stops is about).
     private enum Branch: Hashable { case bot, local, key }
 
     /// What was found on this Mac (cheap, local only).
     struct Detection: Equatable {
         var local: ConnectionDetector.LocalFinding?
-        var botName: String?
+        /// The first AI app that is installed and signed in (the welcome card offers it).
+        var bot: ToolRecipe?
         var lmStudioInstalled: Bool
         var advice: LocalModelAdvice
     }
@@ -42,38 +53,92 @@ final class HelperModel {
     private(set) var currentIndex = 0
     private(set) var isRunning = false
     private(set) var guide: HelperGuide = .setUpAI
-    private(set) var reason: HelperStartReason = .firstLaunch
     private(set) var detection: Detection?
     /// True after "Stop setup" was pressed during a running connect; the label asks once.
     private(set) var confirmingStop = false
     /// Under `--demo-helper` nothing real is switched; this is the run's own "AI is set up".
     private(set) var connectedInDemo = false
+    /// The user opened the official install page and came back to Glossar ("Click Set Up." follows).
+    private(set) var backFromOfficialGuide = false
+    /// Stops of the running guide that were passed over (their moment had already happened); the "n of m" counter
+    /// leaves them out.
+    private(set) var passedOver: Set<String> = []
 
     @ObservationIgnored private var branch: Branch?
+    @ObservationIgnored private var chainStart = 1
     @ObservationIgnored private var branchTask: Task<Void, Never>?
     @ObservationIgnored private var isDetecting = false
     @ObservationIgnored private var autoStartChecked = false
     @ObservationIgnored private var chainTourAfterSetup = false
+    @ObservationIgnored private var leftForOfficialGuide = false
+    @ObservationIgnored private var appObservers: [any NSObjectProtocol] = []
+
+    private init() {
+        let center = NotificationCenter.default
+        appObservers.append(center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil,
+                                               queue: .main) { _ in
+            MainActor.assumeIsolated {
+                if case .installCLI = HelperModel.shared.addBotState { HelperModel.shared.leftForOfficialGuide = true }
+            }
+        })
+        appObservers.append(center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil,
+                                               queue: .main) { _ in
+            MainActor.assumeIsolated {
+                let model = HelperModel.shared
+                if model.leftForOfficialGuide { model.backFromOfficialGuide = true }
+            }
+        })
+    }
 
     /// The current stop, with titles that follow what is happening (found bot, connect progress, Mac check).
+    /// With no guide running it is the one-time tip on screen, if any.
     var currentStop: HelperStop? {
-        guard isRunning, stops.indices.contains(currentIndex) else { return nil }
+        guard isRunning else { return TipCenter.shared.stop }
+        guard stops.indices.contains(currentIndex) else { return nil }
         return resolved(stops[currentIndex])
+    }
+
+    /// A one-time tip is on screen (no guide runs).
+    var isShowingTip: Bool { !isRunning && TipCenter.shared.stop != nil }
+
+    /// "n of m" for the User Guide and the "Show me more" tour: only the stops that are shown count. The AI Setup
+    /// Guide and the closing "See more?" card have no counter.
+    func counter(for stop: HelperStop) -> (index: Int, count: Int)? {
+        guard stop.id.hasPrefix("tour.") || stop.id.hasPrefix("more.") else { return nil }
+        let counted = stops.filter { ($0.id.hasPrefix("tour.") || $0.id.hasPrefix("more.")) && !passedOver.contains($0.id) }
+        guard let at = counted.firstIndex(where: { $0.id == stop.id }) else { return nil }
+        return (at + 1, counted.count)
     }
 
     /// 1-based position and count of the stops.
     var position: (index: Int, count: Int) { (currentIndex + 1, stops.count) }
     var canGoBack: Bool { isRunning && currentIndex > 0 }
 
+    /// The AI app the welcome card offers.
+    var foundBotName: String? { detection?.bot?.name }
+
     /// Title of the label's secondary button.
     var skipTitle: String {
-        if connectIsRunning { return L10n.tr("Stop setup") }
-        return guide == .setUpAI ? L10n.tr("Skip setup") : L10n.tr("Skip tour")
+        connectIsRunning ? L10n.tr("Stop setup") : L10n.tr("Skip")
     }
 
-    /// Title of the label's primary button on the last stop.
+    /// The last card of a guide: its primary button closes the guide (Start reading / Done).
+    var isLastStop: Bool {
+        guard isRunning, let stop = currentStop else { return false }
+        if guide == .setUpAI { return stop.id == "done" }
+        if guide == .moreTour { return firstShownIndex(from: currentIndex + 1, recording: false) == nil }
+        return stop.id != "offer" && currentIndex == stops.count - 1
+    }
+
+    /// Title of the label's primary button on the last card.
     var lastButtonTitle: String {
-        currentStop?.id == "done" ? L10n.tr("Continue") : L10n.tr("Done")
+        currentStop?.id == "done" ? L10n.tr("Start reading") : L10n.tr("Done")
+    }
+
+    /// Cards that draw all their own buttons (the label's Skip / Back / Next row is hidden).
+    var ownsButtons: Bool {
+        guard let id = currentStop?.id else { return false }
+        return id == "welcome" || id == "offer"
     }
 
     /// Setup finished or skipped before. Under `--demo-helper` always false and never written.
@@ -97,8 +162,8 @@ final class HelperModel {
 
     // MARK: Start and stop
 
-    /// Step-0 hook (ReaderWindow): a document finished loading. First launch, once:
-    /// no AI yet → Set up AI, then the reading tour; AI works → the reading tour only.
+    /// Called by ReaderWindow when a document finished loading. First launch, once:
+    /// no AI yet → AI Setup Guide, then the User Guide; AI works → the User Guide only.
     func documentDidOpen() {
         guard Self.autoStartAllowed, !autoStartChecked else { return }
         autoStartChecked = true
@@ -128,29 +193,44 @@ final class HelperModel {
 
     func startSetUpAI() { start(.setUpAI, reason: .settingsSetUpAI) }
     func startReadingTour() {
-        // The tour points at the page: get Settings out of the way first (only Settings, never a document).
-        NSApp.windows.first { $0.isVisible && $0.identifier?.rawValue.localizedCaseInsensitiveContains("settings") == true }?
-            .performClose(nil)
+        // The guide points at the page: get Settings out of the way first (only Settings, never a document).
+        Self.closeSettingsWindow()
         start(.readingTour, reason: .settingsStartAgain)
+    }
+
+    /// "Show me" at the end of the User Guide.
+    func showMore() {
+        markTourFinished()
+        start(.moreTour, reason: .settingsStartAgain)
     }
 
     func start(_ guide: HelperGuide, reason: HelperStartReason) {
         // A demo never starts a guide BY ITSELF (documentDidOpen checks autoStartAllowed), but the restart buttons
         // always work: an explicit click must never do nothing (owner bug report 2026-12-12).
         if reason == .firstLaunch, !Self.autoStartAllowed { return }
+        TipCenter.shared.cancelPending()
         branchTask?.cancel()
         branch = nil
         confirmingStop = false
         if guide == .readingTour { chainTourAfterSetup = false }
         self.guide = guide
-        self.reason = reason
+        passedOver = []
         switch guide {
         case .setUpAI:
-            stops = setupHead()
+            chainStart = 1
+            stops = [welcomeStop()]
             currentIndex = 0
         case .readingTour:
             stops = tourStops()
             currentIndex = firstShownIndex(from: 0) ?? 0
+        case .moreTour:
+            stops = moreStops()
+            if let first = firstShownIndex(from: 0) {
+                currentIndex = first
+            } else {
+                stops.append(moreEndStop())
+                currentIndex = stops.count - 1
+            }
         }
         isRunning = true
         entered()
@@ -160,7 +240,12 @@ final class HelperModel {
     func next() {
         guard isRunning else { return }
         guard let i = firstShownIndex(from: currentIndex + 1) else {
-            finish()
+            if guide == .moreTour, currentStop?.id != "end.more" {
+                stops.append(moreEndStop())
+                go(to: stops.count - 1)
+            } else {
+                finish()
+            }
             return
         }
         go(to: i)
@@ -191,7 +276,7 @@ final class HelperModel {
         finish()
     }
 
-    /// The label's primary button on the last stop: Continue (closes Settings) or Done.
+    /// The label's primary button on the last card: Start reading (closes Settings) or Done.
     func pressLast() {
         if currentStop?.id == "done" {
             Self.closeSettingsWindow()
@@ -201,7 +286,7 @@ final class HelperModel {
         }
     }
 
-    /// Ends the running guide and marks it finished. Finishing setup starts the tour when this was first launch.
+    /// Ends the running guide and marks it finished. Finishing setup starts the User Guide on first launch.
     func finish() {
         let ended = guide
         isRunning = false
@@ -216,6 +301,8 @@ final class HelperModel {
             }
         case .readingTour:
             markTourFinished()
+        case .moreTour:
+            break
         }
     }
 
@@ -227,14 +314,78 @@ final class HelperModel {
         if !LaunchOptions.isDemo { UserDefaults.standard.set(true, forKey: Self.tourFinishedKey) }
     }
 
+    // MARK: The welcome card's choices
+
+    /// [Use <app>]: sets the found AI app up in one click, without opening Settings.
+    func useFoundBot() {
+        guard isRunning, guide == .setUpAI, let bot = detection?.bot else { return }
+        SettingsStore.shared.useBot(bot) // posts .aiConnected (ignored on this card); writes nothing in a demo
+        if LaunchOptions.demoHelper { connectedInDemo = true }
+        goToDone()
+    }
+
+    /// [Start] (nothing found): Settings at AI Bot.
+    func startWithBot() {
+        guard isRunning, guide == .setUpAI else { return }
+        enter(.bot, in: .aiBot, head: 1)
+    }
+
+    /// [Other ways…]: "Choose a way."
+    func showOtherWays() {
+        guard isRunning, guide == .setUpAI else { return }
+        stops = [welcomeStop(), chooseStop()]
+        go(to: 1)
+    }
+
+    /// [API key] on "Choose a way."
+    func chooseAPIKey() {
+        guard isRunning, guide == .setUpAI else { return }
+        enter(.key, in: .api, head: 2)
+    }
+
+    /// [On this Mac] on "Choose a way."
+    func chooseLocal() {
+        guard isRunning, guide == .setUpAI else { return }
+        enter(.local, in: .local, head: 2)
+    }
+
+    /// [AI app] on "This Mac is too slow."
+    func useAIAppInstead() {
+        guard isRunning, guide == .setUpAI else { return }
+        stops = [welcomeStop(), chooseStop()]
+        enter(.bot, in: .aiBot, head: 2)
+    }
+
+    /// Opens Settings on `section` and shows that way's steps (the stops before `head` stay as they are).
+    private func enter(_ new: Branch, in section: ConnectionType, head: Int) {
+        branchTask?.cancel()
+        branch = new
+        chainStart = head
+        SettingsStore.shared.requestedConnection = section
+        Self.openSettingsWindow()
+        stops = Array(stops.prefix(head)) + chain(for: new)
+        go(to: head)
+    }
+
     // MARK: Events
 
     /// Hooks in ReaderWindow, Settings and the Add AI Bot sheet call this.
     func notify(_ event: HelperEvent) {
         if event == .aiConnected, LaunchOptions.demoHelper { connectedInDemo = true }
+        TipCenter.shared.handle(event)
         guard isRunning, let stop = currentStop else { return }
         guard guide == .setUpAI else {
-            if stop.advancesOn == event { next() }
+            guard stop.advancesOn == event else { return }
+            if guide == .moreTour {
+                // Let the controls the event just revealed register their places before the next step is picked.
+                let id = stop.id
+                Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(250))
+                    if let self, self.isRunning, self.currentStop?.id == id { self.next() }
+                }
+            } else {
+                next()
+            }
             return
         }
         let id = stop.id
@@ -242,15 +393,16 @@ final class HelperModel {
         case .aiConnected:
             if id != "welcome", id != "done" { goToDone() }
         case .connectChoiceShown:
-            if id == "choose" || Self.branchIDs.contains(id) { resolveBranch() }
+            if Self.branchIDs.contains(id) { resolveBranch() }
         case .addBotOpened:
             if id == "bot.add" { next() }
         case .planChosen:
             if id == "bot.pick" { next() }
         case .addBotClosed:
-            // Closed without a working AI (Cancel): point at Add AI Bot again, never at a control that's gone.
-            if id == "bot.pick" || id == "bot.connect", let i = stops.firstIndex(where: { $0.id == "bot.add" }) {
-                go(to: i)
+            // Closed without a working AI (Cancel) or sent on to API settings: look at what Settings shows now.
+            if id == "bot.pick" || id == "bot.connect" {
+                branch = nil
+                resolveBranch()
             }
         case .settingsClosed:
             if id == "done" { advanceFromDone() } else if id != "welcome" { go(to: 0) }
@@ -270,20 +422,6 @@ final class HelperModel {
     private func goToDone() {
         stops = Array(stops.prefix(currentIndex + 1)) + [doneStop()]
         go(to: currentIndex + 1)
-    }
-
-    /// Settings already shows the way the guide would ask for (e.g. "Click Local model." with Local model selected):
-    /// clicking it again fires nothing, so go straight on instead of waiting (UX review 2026-12-11).
-    private func skipChooseIfAlreadyChosen() {
-        Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(400))   // let Settings appear and report its controls
-            guard let self, self.isRunning, self.currentStop?.id == "choose" else { return }
-            let registry = HelperAnchorRegistry.shared
-            let localShown = registry.frame(for: .settingsLocalCheck) != nil || registry.frame(for: .settingsLocalModel) != nil
-                || registry.frame(for: .settingsGetLMStudio) != nil
-            let botShown = registry.frame(for: .settingsAddAIBot) != nil
-            if (self.recommendsLocal && localShown) || (!self.recommendsLocal && botShown) { self.resolveBranch() }
-        }
     }
 
     /// Which way the user picked is read from the Settings controls that are on screen now.
@@ -311,17 +449,11 @@ final class HelperModel {
         guard isRunning, guide == .setUpAI else { return }
         if branch == new, Self.branchIDs.contains(currentStop?.id ?? "") { return }
         branch = new
-        stops = Array(stops.prefix(2)) + chain(for: new)
-        go(to: 2)
+        stops = Array(stops.prefix(chainStart)) + chain(for: new)
+        go(to: chainStart)
     }
 
     // MARK: Detection
-
-    /// Local AI is recommended when a local app already has a model, or this Mac is strong enough.
-    private var recommendsLocal: Bool {
-        guard let d = detection else { return false }
-        return d.local != nil || d.advice.tier == .good || d.advice.tier == .great
-    }
 
     func refreshDetection() async {
         guard !isDetecting else { return }
@@ -333,7 +465,10 @@ final class HelperModel {
         let advice = LocalModelAdvice.advise(for: mac)
         let bundleID = ProviderCatalog.localAppBundleID(for: .lmStudio)
         let installed = bundleID.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) } != nil
-        let found = Detection(local: detector.readyLocals.first, botName: detector.readyBots.first?.name,
+        let settings = SettingsStore.shared
+        let bots = detector.readyBots
+        let found = Detection(local: detector.readyLocals.first,
+                              bot: bots.first { !settings.isUsing($0) } ?? bots.first,
                               lmStudioInstalled: installed, advice: advice)
         if found != detection { detection = found }
     }
@@ -352,19 +487,28 @@ final class HelperModel {
         if stop.isDone { return true }
         let registry = HelperAnchorRegistry.shared
         switch stop.id {
-        case "tour.select": return registry.frame(for: .quoteCard) != nil   // a quote is already waiting
-        case "tour.sidebar": return registry.frame(for: .askField) != nil   // the sidebar is already open
-        default: return false
+        case "tour.select": return registry.frame(for: .quoteCard) != nil // a quote is already waiting
+        case "tour.sidebar": return registry.frame(for: .askField) != nil // the sidebar is already open
+        case "more.1": return registry.frame(for: .bilingualLayout) != nil // Bilingual is already on
+        default:
+            // "Show me more" never points at nothing: a step whose control isn't on screen is skipped.
+            if stop.id.hasPrefix("more."), let anchor = stop.anchor { return registry.frame(for: anchor) == nil }
+            return false
         }
     }
 
-    private func firstShownIndex(from start: Int) -> Int? {
+    private func firstShownIndex(from start: Int, recording: Bool = true) -> Int? {
         var i = start
         while i < stops.count {
             if !shouldSkip(stops[i]) { return i }
+            if recording { passedOver.insert(stops[i].id) }
             i += 1
         }
         return nil
+    }
+
+    private func moreEndStop() -> HelperStop {
+        HelperStop(id: "end.more", anchor: nil, instruction: L10n.tr("Done."), tip: "")
     }
 
     private func entered() {
@@ -372,26 +516,11 @@ final class HelperModel {
         switch stop.id {
         case "welcome", "local.check":
             Task { await refreshDetection() }
-        case "choose":
-            Task {
-                await refreshDetection()
-                skipChooseIfAlreadyChosen()
-            }
         case "bot.connect":
             if case .connected = ConnectSession.shared.state { goToDone() }
         default:
             break
         }
-    }
-
-    /// "Start": opens Settings on the Model tab and moves to Choose a way.
-    func beginSettingsSteps() {
-        guard isRunning, guide == .setUpAI else { return }
-        UserDefaults.standard.set("model", forKey: "settings.tab")
-        Self.openSettingsWindow()
-        branch = nil
-        stops = setupHead()
-        go(to: 1)
     }
 
     /// Set by HelperOverlay from SwiftUI's openSettings action.
@@ -402,90 +531,59 @@ final class HelperModel {
         NSApp.activate()
     }
 
+    /// Closes the Settings window if one is open (never a document window).
     private static func closeSettingsWindow() {
-        let window = NSApp.windows.first { $0.identifier?.rawValue.localizedCaseInsensitiveContains("settings") == true }
-            ?? NSApp.keyWindow
-        window?.performClose(nil)
+        NSApp.windows.first { $0.isVisible && $0.identifier?.rawValue.localizedCaseInsensitiveContains("settings") == true }?
+            .performClose(nil)
     }
 
     // MARK: Stops (every string is a literal, so scripts/check_l10n.py can check it)
 
-    /// Dynamic titles: they follow what was found and what Connect is doing.
+    /// Dynamic lines: they follow what was found and what Add AI Bot / Connect is doing.
     private func resolved(_ stop: HelperStop) -> HelperStop {
         var s = stop
         switch stop.id {
         case "welcome":
-            if aiIsSetUp {
-                s.instruction = L10n.tr("Your AI is already set up.")
-                s.tip = L10n.tr("Click Start to change it.")
-            }
-        case "choose":
-            if recommendsLocal {
-                s.instruction = L10n.tr("Click Local model.")
-                s.tip = L10n.tr("This Mac can run AI itself.")
-            }
+            if let name = foundBotName { s.instruction = L10n.tr("Use %@?", name) }
         case "bot.pick":
-            switch addBotState {
-            case .typedNew:
-                s.anchor = .addBotConnect
-                s.instruction = L10n.tr("Click Set Up.")
-                s.tip = L10n.tr("Glossar looks for it on this Mac.")
-                return s
-            case .settingUp(let name):
-                s.anchor = .addBotConnect
-                s.instruction = L10n.tr("Setting up %@.", name)
-                s.tip = L10n.tr("This can take a minute.")
-                return s
-            case .works:
-                s.anchor = .addBotConnect
-                s.instruction = L10n.tr("Click Use.")
-                s.tip = L10n.tr("Then you can ask it anything.")
-                return s
-            case .noWay:
-                s.anchor = .addBotConnect
-                s.instruction = L10n.tr("Click Try Again.")
-                s.tip = L10n.tr("Check that it's signed in first.")
-                return s
-            case .none:
-                break
-            }
-            if HelperAnchorRegistry.shared.frame(for: .addBotFound) != nil {
-                s.anchor = .addBotFound
-                let shown = AddBotSheet.suggestions(detector: ConnectionDetector.shared, settings: SettingsStore.shared)
-                if shown.count > 1 {
-                    s.instruction = L10n.tr("Click Use next to the AI you want.")
-                    s.tip = L10n.tr("These are already on this Mac.")
-                } else {
-                    s.instruction = L10n.tr("Click Use next to %@.", shown.first?.name ?? L10n.tr("your AI"))
-                    s.tip = L10n.tr("It is already on this Mac.")
-                }
-            }
+            resolveBotPick(&s)
         case "bot.connect":
             switch ConnectSession.shared.state {
             case .idle, .connected:
                 break
             case .running:
-                s.instruction = L10n.tr("Setting up your AI.")
-                s.tip = L10n.tr("This can take a minute.")
-            case .needsUser:
-                s.instruction = L10n.tr("Log in when your browser opens.")
-                s.tip = L10n.tr("Then come back here.")
+                s.instruction = L10n.tr("Setting up\u{2026}")
+                if ConnectSession.shared.mayAskForPassword { s.tip = L10n.tr("Your Mac may ask for its password.") }
+            case .needsUser(let message):
+                let session = ConnectSession.shared
+                if session.installerOpen {
+                    s.instruction = L10n.tr("Finish the Node.js installer.")
+                } else if session.signInCode != nil {
+                    s.instruction = L10n.tr("Scan the code with Doubao.")
+                } else if session.selectedPlan == .gemini {
+                    s.instruction = message // the sheet's own instruction (get the app / log in)
+                } else if session.selectedPlan == .doubao {
+                    s.instruction = L10n.tr("Setting up\u{2026}")
+                } else {
+                    s.instruction = L10n.tr("Sign in on the page that opened.")
+                }
             case .failed:
-                s.instruction = L10n.tr("That did not work.")
-                s.tip = L10n.tr("Click Try Again, or choose another way.")
+                s.instruction = L10n.tr("Didn't work. Click Try Again.")
             }
         case "local.check":
-            switch detection?.advice.tier {
-            case .tooSlow:
-                s.instruction = L10n.tr("This Mac may be too slow.")
-                s.tip = L10n.tr("Try AI Bot instead.")
-            case .small:
-                s.instruction = L10n.tr("This Mac can run small AI.")
-            case .good, .great:
-                s.instruction = L10n.tr("This Mac is strong enough.")
-            case nil:
+            if let advice = detection?.advice {
+                s.instruction = advice.tier == .tooSlow
+                    ? L10n.tr("This Mac is too slow. Use an AI app instead.")
+                    : L10n.tr("Get a model of about %@.", advice.suggestedSize)
+            } else {
                 s.instruction = L10n.tr("Looking at this Mac\u{2026}")
-                s.tip = ""
+            }
+        case "key":
+            if case .failed(let error) = SettingsStore.shared.status, case .badAPIKey = error {
+                s.instruction = L10n.tr("Key didn't work. Paste it again.")
+            } else if HelperAnchorRegistry.shared.frame(for: .settingsGetAPIKey) != nil {
+                // Script: "1 (no key yet) — Click Get API key." shown as the one extra line under step 1.
+                s.tip = L10n.tr("No key yet? Click Get API key.")
             }
         default:
             break
@@ -493,80 +591,129 @@ final class HelperModel {
         return s
     }
 
-    private func setupHead() -> [HelperStop] {
-        [HelperStop(id: "welcome", anchor: nil,
-                    instruction: reason == .firstLaunch ? L10n.tr("Welcome to Glossar. Let's set up your AI.")
-                                                        : L10n.tr("Let's set up your AI."),
-                    tip: L10n.tr("It takes about two clicks."),
-                    content: .recommendation),
-         HelperStop(id: "choose", anchor: .settingsConnectWith,
-                    instruction: L10n.tr("Click AI Bot."),
-                    tip: L10n.tr("It uses a plan you pay for."),
-                    advancesOn: .connectChoiceShown)]
+    /// The Add AI Bot window's own state picks the line and the ring.
+    private func resolveBotPick(_ s: inout HelperStop) {
+        switch addBotState {
+        case .typedKnown:
+            s.anchor = .addBotConnect
+            s.instruction = L10n.tr("Click Connect.")
+        case .typedNew:
+            s.anchor = .addBotConnect
+            s.instruction = L10n.tr("Click Set Up.")
+        case .settingUp:
+            s.anchor = .addBotConnect
+            s.instruction = L10n.tr("Setting up\u{2026}")
+        case .works:
+            s.anchor = .addBotConnect
+            s.instruction = L10n.tr("Click Use.")
+        case .noWay:
+            s.anchor = .addBotConnect
+            s.instruction = L10n.tr("Didn't work. Click Try Again.")
+        case .installCLI:
+            if backFromOfficialGuide {
+                s.anchor = .addBotConnect
+                s.instruction = L10n.tr("Click Set Up.")
+            } else {
+                s.anchor = .addBotOfficialGuide
+                s.instruction = L10n.tr("Install its command-line version.")
+            }
+        case .apiOnly:
+            s.anchor = .addBotOpenAPI
+            s.instruction = L10n.tr("This one works with an API key.")
+        case .signingIn(let name):
+            s.anchor = .addBotConnect
+            if case .qrCode = AIAppCatalog.match(name)?.signIn {
+                s.instruction = L10n.tr("Scan the code with Doubao.")
+            } else {
+                s.instruction = L10n.tr("Sign in on the page that opened.")
+            }
+        case .none:
+            if HelperAnchorRegistry.shared.frame(for: .addBotFound) != nil {
+                s.anchor = .addBotFound
+                s.instruction = L10n.tr("Click Use next to one.")
+            }
+        }
+    }
+
+    private func welcomeStop() -> HelperStop {
+        HelperStop(id: "welcome", anchor: nil, instruction: L10n.tr("Connect your AI."), tip: "", content: .recommendation)
+    }
+
+    private func chooseStop() -> HelperStop {
+        HelperStop(id: "choose", anchor: nil, instruction: L10n.tr("Choose a way."), tip: "", content: .recommendation)
     }
 
     private func chain(for branch: Branch) -> [HelperStop] {
         switch branch {
         case .bot:
             return [HelperStop(id: "bot.add", anchor: .settingsAddAIBot,
-                               instruction: L10n.tr("Click Add AI Bot."),
-                               tip: L10n.tr("A window opens."),
+                               instruction: L10n.tr("Click Add AI Bot."), tip: "",
                                advancesOn: .addBotOpened),
                     HelperStop(id: "bot.pick", anchor: .addBotPlanList,
-                               instruction: L10n.tr("Type the name of your AI app."),
-                               tip: L10n.tr("Then click Connect. Glossar sets it up for you."),
+                               instruction: L10n.tr("Type your AI app's name."), tip: "",
                                advancesOn: .planChosen),
                     HelperStop(id: "bot.connect", anchor: .addBotConnect,
-                               instruction: L10n.tr("Click Connect."),
-                               tip: L10n.tr("Your Mac may ask for its password."),
+                               instruction: L10n.tr("Click Connect."), tip: "",
                                content: .connecting, advancesOn: .aiConnected)]
         case .local:
             var list = [HelperStop(id: "local.check", anchor: .settingsLocalCheck,
-                                   instruction: L10n.tr("This Mac is strong enough."),
-                                   tip: L10n.tr("Click Next."))]
+                                   instruction: L10n.tr("Looking at this Mac\u{2026}"), tip: "",
+                                   content: .recommendation)]
             if let d = detection, d.local == nil, !d.lmStudioInstalled, d.advice.tier != .tooSlow {
                 list.append(HelperStop(id: "local.get", anchor: .settingsGetLMStudio,
-                                       instruction: L10n.tr("Click Get LM Studio."),
-                                       tip: L10n.tr("It is a free app. Open it, then come back.")))
+                                       instruction: L10n.tr("Click Get LM Studio."), tip: ""))
             }
             list.append(HelperStop(id: "local.model", anchor: .settingsLocalModel,
-                                   instruction: L10n.tr("Choose a model."),
-                                   tip: L10n.tr("LM Studio must be open."),
+                                   instruction: L10n.tr("Pick a model. Keep LM Studio open."), tip: "",
                                    advancesOn: .aiConnected))
             return list
         case .key:
             return [HelperStop(id: "key", anchor: .settingsAPIKey,
-                               instruction: L10n.tr("Paste your key here."),
-                               tip: L10n.tr("It is a paid key from an AI company."),
+                               instruction: L10n.tr("Paste your API key."), tip: "",
                                advancesOn: .aiConnected)]
         }
     }
 
     private func doneStop() -> HelperStop {
-        HelperStop(id: "done", anchor: nil,
-                   instruction: L10n.tr("Your AI is ready."),
-                   tip: L10n.tr("Close Settings to start reading."),
+        HelperStop(id: "done", anchor: nil, instruction: L10n.tr("Your AI is ready!"), tip: "",
                    advancesOn: .settingsClosed)
     }
 
     private func tourStops() -> [HelperStop] {
         [HelperStop(id: "tour.select", anchor: .documentPage,
-                    instruction: L10n.tr("Select some words on the page."),
-                    tip: L10n.tr("They appear as a quote in the sidebar."),
-                    advancesOn: .textSelected),
+                    instruction: L10n.tr("Select some words."), tip: "", advancesOn: .textSelected),
          HelperStop(id: "tour.sidebar", anchor: .sidebarToggle,
-                    instruction: L10n.tr("Click this button to open the sidebar."),
-                    tip: L10n.tr("Your question box is inside."),
-                    advancesOn: .sidebarOpened),
+                    instruction: L10n.tr("Click to open your AI."), tip: "", advancesOn: .sidebarOpened),
          HelperStop(id: "tour.ask", anchor: .askField,
-                    instruction: L10n.tr("Type a question, then press Return."),
-                    tip: L10n.tr("The answer appears above the box."),
-                    advancesOn: .questionAsked),
-         HelperStop(id: "tour.box", anchor: .documentPage,
-                    instruction: L10n.tr("Hold Option and drag a box around a picture."),
-                    tip: L10n.tr("Then ask about it.")),
-         HelperStop(id: "tour.ready", anchor: nil,
-                    instruction: L10n.tr("You're ready."),
-                    tip: L10n.tr("Select any words to ask about them."))]
+                    instruction: L10n.tr("Type a question. Press Return."), tip: "", advancesOn: .questionAsked),
+         HelperStop(id: "tour.box", anchor: .toolbarBox,
+                    instruction: L10n.tr("Click Box, drag around a picture, ask beside it."), tip: "",
+                    advancesOn: .boxDrawn),
+         HelperStop(id: "tour.role", anchor: .roleMenu,
+                    instruction: L10n.tr("Click to choose who answers."), tip: ""),
+         HelperStop(id: "tour.pin", anchor: .pinButton,
+                    instruction: L10n.tr("Click the pin to save. Click again to remove."), tip: ""),
+         HelperStop(id: "tour.ready", anchor: nil, instruction: L10n.tr("Happy reading!"), tip: ""),
+         HelperStop(id: "offer", anchor: nil, instruction: L10n.tr("See more?"), tip: "", content: .recommendation)]
+    }
+
+    private func moreStops() -> [HelperStop] {
+        [HelperStop(id: "more.1", anchor: .bilingualButton,
+                    instruction: L10n.tr("Click Bilingual to see the translation."), tip: "",
+                    advancesOn: .bilingualShown),
+         HelperStop(id: "more.2", anchor: .bilingualLayout,
+                    instruction: L10n.tr("Choose: under each paragraph or side by side."), tip: ""),
+         HelperStop(id: "more.3", anchor: .bilingualLanguage,
+                    instruction: L10n.tr("Choose the language."), tip: ""),
+         HelperStop(id: "more.4", anchor: nil,
+                    instruction: L10n.tr("Word, EPUB and web pages open too. \u{2318}T opens a new tab."), tip: ""),
+         HelperStop(id: "more.5", anchor: .translateExplain,
+                    instruction: L10n.tr("Click to translate or explain the selection."), tip: ""),
+         HelperStop(id: "more.6", anchor: .chatQuote,
+                    instruction: L10n.tr("Click a quote to jump to the page."), tip: ""),
+         HelperStop(id: "more.7", anchor: .summarizeButton,
+                    instruction: L10n.tr("Click to summarize the document."), tip: ""),
+         HelperStop(id: "more.8", anchor: .roleMenu,
+                    instruction: L10n.tr("Clear Chat is in this menu."), tip: "")]
     }
 }

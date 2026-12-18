@@ -1,7 +1,6 @@
 import AppKit
 import PDFKit
 
-// OWNER: Stage 4 Worker 4 (thumbnails).
 
 /// Page thumbnails for one document. Rendering runs on a private actor with its own copy of the file
 /// (PDFKit objects aren't safe to share across threads), so the main thread never draws a page (C7).

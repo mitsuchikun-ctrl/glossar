@@ -2,7 +2,6 @@ import PDFKit
 import ReaderCore
 import SwiftUI
 
-// SHARED SIGNATURE (Stage 4 Step 0), implementation: Worker 4.
 
 /// Left sidebar with page thumbnails, like Preview: page numbers under each, the current page selected,
 /// the list follows the document, click or ↑/↓ to go to a page, a small accent dot on pages with AI highlights.

@@ -1,6 +1,6 @@
 import Foundation
 
-// Stage 6, Worker 4: reading-partner roles and the user's profile (IDEAS.md §4b). Both go into the STABLE part of
+// reading-partner roles and the user's profile (IDEAS.md §4b). Both go into the STABLE part of
 // the system prompt (right after the rules), so switching rarely keeps local prefix caching intact.
 
 /// A reading-partner role. The default, `partner`, adds no text (the behaviour before roles existed).

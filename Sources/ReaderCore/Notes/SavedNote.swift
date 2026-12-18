@@ -1,7 +1,5 @@
 import Foundation
 
-// SHARED, FROZEN (Stage 6 Step 0). Notes: Worker 1. Read by Worker 2 (Share export).
-
 /// One saved piece (IDEAS §6): the quote, the question, the answer (or the part the user selected), where it came from.
 public struct SavedNote: Sendable, Equatable, Codable, Identifiable {
     public var id: UUID
@@ -48,7 +46,7 @@ public struct VocabularyEntry: Sendable, Equatable, Codable, Identifiable {
     }
 }
 
-/// Markdown for notes (Worker 1 implements; Worker 2 shares it).
+/// Markdown for notes (also what Share exports).
 public enum NotesMarkdown {
     /// The whole note file for one document: a title, then each saved piece (page heading, > quote, **Q:**, **A:**,
     /// link back `glossar://open?file=…&page=…`).

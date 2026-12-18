@@ -3,8 +3,6 @@ import Foundation
 import Observation
 import ReaderCore
 
-// SHARED SIGNATURES (Stage 4 Step 0), implementation: Worker 2. Worker 1 reads `bots`, `status(of:)`, `kind(for:)`.
-
 /// Every AI bot the app knows: built-in recipes (Claude Code, Codex, Gemini) plus user-added ones from
 /// `ToolRecipe.folder`. Watches the folder so a recipe written by the user's AI agent shows up by itself.
 /// Nothing happens at launch (C6): the folder is read and watched from the first `reload()` on.
@@ -20,6 +18,8 @@ final class ToolRecipeStore {
     @ObservationIgnored private var watcher: (any DispatchSourceFileSystemObject)?
     @ObservationIgnored private var activeObserver: (any NSObjectProtocol)?
     @ObservationIgnored private var generation = 0
+    /// A demo run keeps the bots it "saves" here, in memory only (C20): nothing is written to the folder or approvals.
+    @ObservationIgnored private var demoRecipes: [ToolRecipe] = []
 
     init(folder: URL = ToolRecipe.folder) {
         self.folder = folder
@@ -32,7 +32,8 @@ final class ToolRecipeStore {
         startWatching()
         generation += 1
         let gen = generation, folder = self.folder
-        let found = await Task.detached { ToolRecipeLibrary.builtIns() + ToolRecipeLibrary.load(folder: folder) }.value
+        var found = await Task.detached { ToolRecipeLibrary.builtIns() + ToolRecipeLibrary.load(folder: folder) }.value
+        found += demoRecipes.filter { kept in !found.contains { $0.id == kept.id } }
         guard gen == generation else { return }
         if found != bots { bots = found }
     }
@@ -65,8 +66,13 @@ final class ToolRecipeStore {
     /// is never trusted on load.
     func save(_ recipe: ToolRecipe) throws {
         guard recipe.source != .builtIn else { return }
-        try ToolRecipeLibrary.save(recipe, in: folder)
-        if recipe.enabled { RecipeApprovals.approve(recipe) } else { RecipeApprovals.revoke(id: recipe.id) }
+        if LaunchOptions.isDemo {
+            demoRecipes.removeAll { $0.id == recipe.id }
+            demoRecipes.append(recipe)
+        } else {
+            try ToolRecipeLibrary.save(recipe, in: folder)
+            if recipe.enabled { RecipeApprovals.approve(recipe) } else { RecipeApprovals.revoke(id: recipe.id) }
+        }
         var list = bots.filter { $0.id != recipe.id }
         let builtIns = list.filter { $0.source == .builtIn }
         let custom = (list.filter { $0.source != .builtIn } + [recipe])
@@ -77,8 +83,12 @@ final class ToolRecipeStore {
 
     func delete(id: String) throws {
         guard let recipe = recipe(id: id), recipe.source != .builtIn else { return }
-        try ToolRecipeLibrary.delete(id: id, in: folder)
-        RecipeApprovals.revoke(id: id)
+        if LaunchOptions.isDemo {
+            demoRecipes.removeAll { $0.id == id }
+        } else {
+            try ToolRecipeLibrary.delete(id: id, in: folder)
+            RecipeApprovals.revoke(id: id)
+        }
         bots.removeAll { $0.id == id }
     }
 

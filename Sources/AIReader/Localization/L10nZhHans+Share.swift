@@ -12,7 +12,6 @@ extension L10nZhHans {
         "Vocabulary": "生词",
         "Save as Markdown\u{2026}": "存储为 Markdown\u{2026}",
         "Save to Obsidian Vault": "存到 Obsidian 库",
-        "Copy as Rich Text": "拷贝为富文本",
         "Copy for Feishu / Word": "拷贝到飞书 / Word",
         "Copy as Markdown": "拷贝为 Markdown",
         "Choose Vault": "选择库",

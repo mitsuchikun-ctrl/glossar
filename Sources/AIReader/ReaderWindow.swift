@@ -3,9 +3,6 @@ import PDFKit
 import ReaderCore
 import SwiftUI
 
-// OWNER: Worker L (Stage 3), incl. ReaderCommands. Stage 7: keep the lines marked "S7 hook" (specs/stage7-interfaces.md). Keep the Worker B hooks marked "B hook" exactly as they are
-// (specs/stage3-interfaces.md §3).
-
 struct ReaderWindow: View {
     let file: PDFFile
     var url: URL?
@@ -41,7 +38,7 @@ struct ReaderWindow: View {
             }
             .navigationSubtitle(model.loadState == .ready && model.pageCount > 0 ? L10n.tr("Page %d of %d", model.pageIndex + 1, model.pageCount) : "")
             .toolbar {
-                // T hook (Stage 4, Worker 4): page thumbnails sidebar button.
+                // Page thumbnails sidebar button.
                 ToolbarItem(placement: .navigation) {
                     Button { withAnimation(Motion.reduce ? nil : Motion.panel) { model.thumbnailsOpen.toggle() } } label: {
                         Label(L10n.tr("Thumbnails"), systemImage: "sidebar.leading")
@@ -62,10 +59,15 @@ struct ReaderWindow: View {
                     .accessibilityLabel(L10n.tr("View"))
                     .help(L10n.tr("Original or bilingual reading (\u{21E7}\u{2318}B)"))
                     .disabled(model.loadState != .ready)
-                    // Only while Bilingual is on (D17, owner decision 2026-12-11).
+                    .helperAnchor(.bilingualButton)
+                    // Only while Bilingual is on (D17, owner decision 2026-12-11): the layout choice, then the language.
                     if model.viewMode == .bilingual {
+                        layoutMenu
+                            .disabled(model.loadState != .ready)
+                            .helperAnchor(.bilingualLayout)
                         TranslationLanguageButton(model: model.bilingual)
                             .disabled(model.loadState != .ready)
+                            .helperAnchor(.bilingualLanguage)
                     }
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
@@ -86,6 +88,17 @@ struct ReaderWindow: View {
                         .help(source.absoluteString)
                     }
                 }
+                // Box and Ask (v0.4: back in the toolbar, next to the AI sidebar button). Works with the sidebar closed.
+                ToolbarItem(placement: .primaryAction) {
+                    Button { model.beginBoxSelection() } label: {
+                        Label(L10n.tr("Box and Ask"), systemImage: "viewfinder")
+                            .foregroundStyle(model.box.isArmed ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                    }
+                    .help(L10n.tr("Box and Ask"))
+                    .accessibilityValue(model.box.isArmed ? L10n.tr("On") : "")
+                    .disabled(model.loadState != .ready)
+                    .helperAnchor(.toolbarBox)
+                }
                 ToolbarItem(placement: .primaryAction) {
                     // A quote waiting while the sidebar is closed: the button takes the accent colour, the
                     // quiet answer to a selection that U5 won't force the sidebar open for.
@@ -97,7 +110,7 @@ struct ReaderWindow: View {
                     .help(quoteWaiting ? L10n.tr("A quote is waiting. Show the AI sidebar (\u{21E7}\u{2318}A)")
                                        : L10n.tr("Show or hide the AI sidebar (\u{21E7}\u{2318}A)"))
                     .accessibilityValue(quoteWaiting ? L10n.tr("Quote waiting") : "")
-                    .helperAnchor(.sidebarToggle) // S7 hook
+                    .helperAnchor(.sidebarToggle) //
                 }
                 // D17: search is a magnifier until used or ⌘F, then a compact field (SwiftUI's minimised
                 // search toolbar behaviour isn't available on macOS).
@@ -131,7 +144,7 @@ struct ReaderWindow: View {
                 Button(L10n.tr("Cancel"), role: .cancel) {}
             }
             .sheet(isPresented: $model.showsWebPrompt) {
-                WebAddressSheet(isPresented: $model.showsWebPrompt)
+                WebAddressSheet(isPresented: $model.showsWebPrompt, start: model.webPromptStart)
             }
             .focusedSceneValue(model)
             .background(WindowAccessor { model.attach($0); localizeSearchField(in: $0) })
@@ -143,7 +156,7 @@ struct ReaderWindow: View {
                     HelperModel.shared.notify(.sidebarOpened)
                 }
             }
-            // S7 hooks (Step 0): the "Set up AI" helper's first-launch start and the events that move its tour on.
+            // the "Set up AI" helper's first-launch start and the events that move its tour on.
             .helperOverlay(HelperModel.shared)
             .onChange(of: model.loadState == .ready) { _, ready in
                 guard ready else { return }
@@ -156,9 +169,22 @@ struct ReaderWindow: View {
             }
             .onChange(of: model.session.messages.count) { old, new in
                 if new > old { HelperModel.shared.notify(.questionAsked) }
+                if old < Self.longChat, new >= Self.longChat { HelperModel.shared.notify(.chatGrewLong) }
+            }
+            .onChange(of: model.session.isStreaming) { _, streaming in
+                guard !streaming, let last = model.session.messages.last, last.role == .assistant, case .done = last.state else { return }
+                HelperModel.shared.notify(.answerShown)
+            }
+            .onChange(of: model.viewMode) { _, mode in
+                if mode == .bilingual { HelperModel.shared.notify(.bilingualShown) }
+            }
+            // Typing on the page with a quote waiting goes into the Ask box (U2): a closed sidebar opens for it.
+            .onChange(of: model.session.typeAhead) { _, typed in
+                guard typed != nil, !model.sidebarOpen else { return }
+                withAnimation(Motion.reduce ? nil : Motion.panel) { model.sidebarOpen = true }
             }
             .task {
-                guard model.pdf == nil else { return }  // a re-run must never blank a window that already loaded
+                guard model.pdf == nil else { return } // a re-run must never blank a window that already loaded
                 model.fileName = url?.lastPathComponent
                 model.fileURL = url
                 var data = file.data
@@ -176,6 +202,29 @@ struct ReaderWindow: View {
                 model.bilingual.fileData = data
                 model.load(data: data)
             }
+    }
+
+    /// The chat counts as long past this many messages (the guide may offer Clear Chat).
+    private static let longChat = 20
+
+    /// Interleaved (under each paragraph) or Side by Side: one small menu beside the Bilingual control.
+    private var layoutMenu: some View {
+        let bilingual = model.bilingual
+        return Menu {
+            Picker(L10n.tr("Layout"), selection: Binding(get: { bilingual.layout }, set: { bilingual.chooseLayout($0) })) {
+                Text(L10n.tr("Interleaved")).tag(BilingualLayout.interleaved)
+                Text(L10n.tr("Side by Side")).tag(BilingualLayout.sideBySide)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Image(systemName: bilingual.layout == .sideBySide ? "rectangle.split.2x1" : "text.alignleft")
+        }
+        .menuIndicator(.visible)
+        .fixedSize()
+        .help(L10n.tr("Layout: translation under each paragraph, or side by side"))
+        .accessibilityLabel(L10n.tr("Layout"))
+        .accessibilityValue(bilingual.layout == .sideBySide ? L10n.tr("Side by Side") : L10n.tr("Interleaved"))
     }
 
     @ViewBuilder
@@ -205,7 +254,7 @@ struct ReaderWindow: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .ready:
-            // T hook (Stage 4, Worker 4): thumbnails on the left, like Preview.
+            // Thumbnails on the left, like Preview.
             HStack(spacing: 0) {
                 // One-page files never show thumbnails, like Preview (owner decision 2026-12-10).
                 if model.thumbnailsOpen && model.pageCount > 1 {
@@ -232,7 +281,7 @@ struct ReaderWindow: View {
                 ZStack {
                     let original = model.viewMode == .original
                     PDFKitView(model: model)
-                        .overlay { BoxAskOverlay(model: model) } // B hook
+                        .overlay { BoxAskOverlay(model: model) }
                         .opacity(original ? 1 : 0)
                         .allowsHitTesting(original)
                         .accessibilityHidden(!original)
@@ -243,7 +292,7 @@ struct ReaderWindow: View {
                 }
             }
             .animation(Motion.quick, value: model.viewMode)
-            .helperAnchor(.documentPage) // S7 hook
+            .helperAnchor(.documentPage) //
     }
 
     /// The toolbar search field's placeholder and accessibility label follow the app language, not the Mac's.
@@ -279,10 +328,10 @@ struct ReaderCommands: Commands {
     @Environment(\.openSettings) private var openSettings
 
     var body: some Commands {
-        // S6 hooks (Step 0): Open Web Page… (Worker 3) and Share… (Worker 2) in the File menu.
+        // Open Web Page… and Share… in the File menu.
         CommandGroup(after: .newItem) {
             Button(L10n.tr("Open Web Page\u{2026}")) {
-                if let model { model.showsWebPrompt = true } else { WebPageOpener.promptForURL() }
+                if let model { model.webPromptStart = nil; model.showsWebPrompt = true } else { WebPageOpener.promptForURL() }
             }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
         }
@@ -296,7 +345,6 @@ struct ReaderCommands: Commands {
                 .keyboardShortcut("t", modifiers: .command)
         }
         CommandGroup(after: .sidebar) {
-            // T hook (Stage 4, Worker 4).
             Button((model?.thumbnailsOpen ?? false) ? L10n.tr("Hide Thumbnails") : L10n.tr("Show Thumbnails")) {
                 model?.thumbnailsOpen.toggle() // menu/keyboard: instant
             }
@@ -361,7 +409,7 @@ struct ReaderCommands: Commands {
             Button(L10n.tr("Explain Quote")) { model?.session.send(.explain) }
                 .keyboardShortcut("e", modifiers: [.control, .command])
                 .disabled(model?.session.canUseQuote != true)
-            // B hook: box menu item (the toolbar button is gone, D17).
+            // Box menu item (the toolbar button does the same).
             Button(L10n.tr("Box and Ask")) { model?.beginBoxSelection() }
                 .keyboardShortcut("b", modifiers: [.control, .command])
                 .disabled(model?.loadState != .ready)

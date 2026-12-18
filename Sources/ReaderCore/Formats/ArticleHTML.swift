@@ -1,6 +1,5 @@
 import Foundation
 
-// OWNER: Stage 6 Worker 3 (Web pages).
 
 /// A tolerant HTML parser for article extraction: real-world pages are not XML (XMLParser gives up on them), so this
 /// tokenizes like a browser would, loosely, and builds a tree. No scripts run, nothing is fetched. Pure Swift.
@@ -253,9 +252,9 @@ enum HTMLParser {
             let next = b[i + 1]
             if next == 0x21 /* ! */ {
                 flushText(i)
-                if i + 3 < n, b[i + 2] == 0x2D, b[i + 3] == 0x2D {  // comment
+                if i + 3 < n, b[i + 2] == 0x2D, b[i + 3] == 0x2D { // comment
                     i = (find(Array("-->".utf8), from: i + 4).map { $0 + 3 }) ?? n
-                } else {  // doctype, CDATA
+                } else { // doctype, CDATA
                     var k = i + 2
                     while k < n, b[k] != 0x3E { k += 1 }
                     i = min(k + 1, n)
@@ -272,7 +271,7 @@ enum HTMLParser {
             }
             let isEnd = next == 0x2F
             let nameStart = isEnd ? i + 2 : i + 1
-            guard nameStart < n, isNameStart(b[nameStart]) else { i += 1; continue }  // "<" in text
+            guard nameStart < n, isNameStart(b[nameStart]) else { i += 1; continue } // "<" in text
             flushText(i)
             var k = nameStart
             while k < n, !isSpace(b[k]), b[k] != 0x3E, b[k] != 0x2F { k += 1 }

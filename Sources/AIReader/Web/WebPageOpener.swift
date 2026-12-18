@@ -3,7 +3,6 @@ import PDFKit
 import ReaderCore
 import SwiftUI
 
-// SHARED SIGNATURES (Stage 6 Step 0), implementation: Worker 3.
 
 /// Opening web pages (IDEAS §7): File → Open Web Page…, dragged links, `glossar://web?url=…` from the Share extension.
 /// The page is downloaded once (only the address given, then its article images), cleaned like Safari Reader, laid
@@ -39,17 +38,18 @@ enum WebPageOpener {
         }
     }
 
-    /// Fetch, clean, lay out into pages and open in a window.
+    /// Fetch, clean, lay out into pages and open in a window. A problem shows in the address sheet of the front reader
+    /// window (the same one-line error as File → Open Web Page…), never in a modal alert.
     @MainActor static func open(url: URL) {
         let target: URL
         if url.isFileURL {
             // Local files: saved web pages only (never any other file a link points at).
-            guard canOpen(url) else { showError(L10n.tr("That doesn\u{2019}t look like a web address.")); return }
+            guard canOpen(url) else { report(L10n.tr("That doesn\u{2019}t look like a web address."), for: url); return }
             target = url
         } else if let normalized = WebPageFetcher.normalized(url.absoluteString) {
             target = normalized
         } else {
-            showError(L10n.tr("That doesn\u{2019}t look like a web address."))
+            report(L10n.tr("That doesn\u{2019}t look like a web address."), for: url)
             return
         }
         let progress = WebProgressPanel(host: target.isFileURL ? target.lastPathComponent : (target.host() ?? target.absoluteString))
@@ -59,12 +59,12 @@ enum WebPageOpener {
                 let (pdf, title) = try await load(target)
                 let file = try await save(pdf, title: title)
                 NSDocumentController.shared.openDocument(withContentsOf: file, display: true) { _, _, error in
-                    if error != nil { showError(L10n.tr("This page couldn\u{2019}t be laid out into pages.")) }
+                    if error != nil { report(L10n.tr("This page couldn\u{2019}t be laid out into pages."), for: target) }
                 }
             } catch is CancellationError {
                 return
             } catch {
-                showError(message(for: error))
+                report(message(for: error), for: target)
             }
         }
         progress.onCancel = { task.cancel() }
@@ -172,7 +172,19 @@ enum WebPageOpener {
         }
     }
 
-    @MainActor static func showError(_ text: String) {
+    /// The problem as one line in the address sheet of the window in front (the address filled in, to edit or retry).
+    /// With no reader window open there is no sheet to hold it, so the one alert remains.
+    @MainActor private static func report(_ text: String, for url: URL) {
+        if let model = TabRegistry.shared.model(for: NSApp.keyWindow ?? NSApp.mainWindow) {
+            guard !model.showsWebPrompt else { return }
+            model.webPromptStart = (url.isFileURL ? url.lastPathComponent : url.absoluteString, text)
+            model.showsWebPrompt = true
+        } else {
+            showError(text)
+        }
+    }
+
+    @MainActor private static func showError(_ text: String) {
         let alert = NSAlert()
         alert.messageText = L10n.tr("Can\u{2019}t open this page")
         alert.informativeText = text
@@ -268,6 +280,8 @@ final class WebServiceProvider: NSObject {
 /// (U16), never as an alert.
 struct WebAddressSheet: View {
     @Binding var isPresented: Bool
+    /// An address that failed to open elsewhere (a dropped link, a Service) and why: shown filled in.
+    var start: (address: String, problem: String)?
     @State private var text = ""
     @State private var problem: String?
     @State private var loading = false
@@ -305,7 +319,10 @@ struct WebAddressSheet: View {
         .padding(20)
         .frame(width: 420)
         .onAppear {
-            if let clip = NSPasteboard.general.string(forType: .string), clip.lowercased().hasPrefix("http"),
+            if let start {
+                text = start.address
+                problem = start.problem
+            } else if let clip = NSPasteboard.general.string(forType: .string), clip.lowercased().hasPrefix("http"),
                let url = WebPageFetcher.normalized(clip) {
                 text = url.absoluteString
             }
