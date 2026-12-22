@@ -37,8 +37,12 @@ final class ProbePDFView: PDFView, NSViewToolTipOwner {
         if pendingAnchor != nil { needsLayout = true }
     }
 
-    override var document: PDFDocument? {
-        didSet { if document !== oldValue { pendingAnchor = nil } }
+    /// Shows another document. Use this instead of overriding `document`: PDFKit reads that property on its own
+    /// background queue (automatic form detection), and a main-actor override crashes there (v0.4 crash, 2026-12-22).
+    func show(_ new: PDFDocument?) {
+        guard new !== document else { return }
+        pendingAnchor = nil
+        document = new
     }
 
     override func scrollWheel(with event: NSEvent) { pendingAnchor = nil; super.scrollWheel(with: event) }
@@ -137,7 +141,7 @@ final class ProbePDFView: PDFView, NSViewToolTipOwner {
 struct PDFKitView: NSViewRepresentable {
     let model: ReaderModel
 
-    func makeNSView(context: Context) -> PDFView {
+    func makeNSView(context: Context) -> ProbePDFView {
         let view = ProbePDFView()
         view.autoScales = true
         view.displayMode = .singlePageContinuous
@@ -146,7 +150,7 @@ struct PDFKitView: NSViewRepresentable {
         view.pageBreakMargins = NSEdgeInsets(top: 8, left: 16, bottom: 8, right: 16)
         view.backgroundColor = .underPageBackgroundColor // Preview-like grey canvas
         view.pageShadowsEnabled = true
-        view.document = model.pdf
+        view.show(model.pdf)
         view.session = model.session
         view.model = model
         model.pdfView = view
@@ -156,8 +160,8 @@ struct PDFKitView: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ view: PDFView, context: Context) {
-        if view.document !== model.pdf { view.document = model.pdf }
+    func updateNSView(_ view: ProbePDFView, context: Context) {
+        view.show(model.pdf)
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(model: model) }

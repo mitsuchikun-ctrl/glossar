@@ -76,4 +76,4 @@ Glossar는 자유 소프트웨어입니다. Free Software Foundation이 발표�
 
 ## 상태
 
-최신 버전: 0.4. 의견과 버그 신고는 [Issues](../../issues)에서 환영합니다.
+최신 버전: 0.4.1. 의견과 버그 신고는 [Issues](../../issues)에서 환영합니다.

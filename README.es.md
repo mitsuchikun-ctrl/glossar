@@ -76,4 +76,4 @@ Glossar es software libre: puedes redistribuirlo y modificarlo según los térmi
 
 ## Estado
 
-Última versión: 0.4. Los comentarios y los informes de errores son bienvenidos en [Issues](../../issues).
+Última versión: 0.4.1. Los comentarios y los informes de errores son bienvenidos en [Issues](../../issues).
